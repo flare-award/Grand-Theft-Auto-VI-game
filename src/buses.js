@@ -21,3 +21,11 @@ export function seatChallengeSuccess(challenge) {
   const phase=seatChallengePhase(challenge);
   return challenge.elapsed < challenge.duration && phase >= .36 && phase <= .64;
 }
+
+export function createFareState(paid){return {paid,remaining:5,reported:false};}
+export function stepFare(state,dt,conductorPresent){
+  if(!state||state.paid||state.reported)return null;
+  state.remaining=Math.max(0,state.remaining-dt);
+  if(state.remaining===0&&conductorPresent){state.reported=true;return 'report';}
+  return null;
+}

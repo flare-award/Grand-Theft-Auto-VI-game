@@ -14,3 +14,10 @@ test('police foot route avoids a building between officer and player',()=>{
   assert.ok(path.slice(0,-1).every(p=>!wall(p.x,p.z)));
   for(let i=1;i<path.length-1;i++)assert.ok(Math.abs(path[i].x-path[i-1].x)<=9&&Math.abs(path[i].z-path[i-1].z)<=9);
 });
+test('interior route finds a path through the gallery zig-zag',async()=>{
+  const {blocked,interiorGrid}=await import('../src/world.js');
+  const path=findFootRoute({x:800,z:40},{x:807,z:-30},(x,z)=>blocked([],x,z,.45),interiorGrid('vault'));
+  assert.ok(path.length>30);assert.ok(path.every(p=>!blocked([],p.x,p.z,.45)));
+  assert.ok(path.some(p=>p.z>19&&p.z<22&&p.x>800));
+  assert.ok(path.some(p=>p.z>-1&&p.z<2&&p.x<800));
+});

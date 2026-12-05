@@ -16,3 +16,10 @@ test('witnesses cannot see through buildings or between interior and street', ()
   assert.equal(lineBlocked(wall,{x:0,z:0},{x:700,z:0}),true);
   assert.equal(isInside({x:700}),true); assert.equal(isWater({x:260,z:0}),false); assert.equal(isWater({x:260,z:20}),true);
 });
+test('interior visibility accounts for counters and gallery partitions',()=>{
+  assert.equal(lineBlocked([],{x:700,z:-10},{x:700,z:0}),true);
+  assert.equal(lineBlocked([],{x:708,z:-10},{x:708,z:0}),false);
+  assert.equal(lineBlocked([],{x:790,z:10},{x:790,z:30}),true);
+  assert.equal(lineBlocked([],{x:800,z:40},{x:807,z:-30}),true);
+  assert.equal(lineBlocked([{x:5.2,z:0,hw:.05,hd:2}],{x:0,z:0},{x:12,z:0}),true);
+});

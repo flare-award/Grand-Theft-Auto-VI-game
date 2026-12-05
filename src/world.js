@@ -14,6 +14,23 @@ export const EXTRA_ROOMS=[
 export const roomOf=p=>p.x>1150?'bus':p.x>1050?'apartment':p.x>950?'club':p.x>850?'armory':p.x>760?'vault':p.x>600?'shop':'outside';
 export const isInside = p => p.x > 600;
 export const isWater = p => p.x > 235 && p.x < 400 && Math.abs(p.z)>7;
+/** Entrances connect separate interior scenes to their street locations. */
+export function interiorPortal(room,busPosition=null){
+  const sidewalk=door=>({x:door.x,z:door.z+(door.z<0?2:-2)});
+  if(room==='shop')return {inside:INSIDE_EXIT,outside:sidewalk(STORE_DOOR)};
+  if(room==='vault')return {inside:VAULT_EXIT,outside:sidewalk(VAULT_DOOR)};
+  if(room==='bus')return busPosition?{inside:{x:1200,z:10},outside:busPosition}:null;
+  const extra=EXTRA_ROOMS.find(item=>item.id===room);
+  return extra?{inside:{x:extra.center,z:12},outside:sidewalk(extra.door)}:null;
+}
+export function interiorGrid(room){
+  if(room==='shop')return {spacing:2,minX:686,maxX:714,minZ:-14,maxZ:14};
+  if(room==='vault')return {spacing:2,minX:784,maxX:816,minZ:-44,maxZ:44};
+  if(room==='bus')return {spacing:2,minX:1196,maxX:1204,minZ:-10,maxZ:10};
+  const extra=EXTRA_ROOMS.find(item=>item.id===room);
+  return extra?{spacing:2,minX:extra.center-14,maxX:extra.center+14,minZ:-14,maxZ:14}:null;
+}
+
 const rand=(a,b)=>a+Math.random()*(b-a);
 const cache = new Map();
 export function mat(color, extra={}) { const key=JSON.stringify([color,extra]);if(!cache.has(key))cache.set(key,new THREE.MeshStandardMaterial({color,roughness:.8,...extra}));return cache.get(key); }
@@ -110,7 +127,7 @@ export function createWorld(scene){
   box(s,700,1,-5,8,2,2,mat(0x966e79));box(s,700,2.05,-5,8,.12,2,materials.glass);
   // Secure gallery: alternating corridor partitions create a traversable zig-zag route.
   box(s,800,-.2,0,34,.3,90,mat(0xb6b8c4));box(s,783,4,0,.5,8,90,mat(0x505973));box(s,817,4,0,.5,8,90,mat(0x505973));box(s,800,4,-45,34,8,.5,mat(0x505973));box(s,800,4,45,34,8,.5,mat(0x505973));box(s,800,8,0,34,.3,90,mat(0x687289));
-  for(const [x,z] of [[791,20],[809,0],[791,-20]])box(s,x,3,z,16,6,1,mat(0x45536a));
+  for(const [x,z] of [[791,20],[809,0],[791,-20]])box(s,x,3,z,20,6,1,mat(0x45536a));
   for(const p of VAULT_LOOT){box(s,p.x,.9,p.z,5,1.8,3,mat(0x735b7d));box(s,p.x,1.85,p.z,5,.1,3,materials.glass);}
   for(let z=-35;z<=35;z+=10)box(s,800,7.7,z,5,.1,.7,mat(0xdfeaff,{emissive:0x8caee8,emissiveIntensity:.7}));
   // A separate passenger cabin lets the player walk while the street bus is moving.
@@ -140,12 +157,18 @@ export function createWorld(scene){
 export function blocked(obstacles,x,z,r=1){
   if(x>1150)return x<1196+r||x>1204-r||z< -11+r||z>11-r;
   if(x>850){const center=x>1050?1100:x>950?1000:900;return x<center-14+r||x>center+14-r||z< -14+r||z>14-r;}
-  if(x>760){if(x<784+r||x>816-r||z< -44+r||z>44-r)return true;for(const wall of [{x:791,z:20,hw:8,hd:.5},{x:809,z:0,hw:8,hd:.5},{x:791,z:-20,hw:8,hd:.5}])if(Math.abs(x-wall.x)<wall.hw+r&&Math.abs(z-wall.z)<wall.hd+r)return true;return false;}
+  if(x>760){if(x<784+r||x>816-r||z< -44+r||z>44-r)return true;for(const wall of [{x:791,z:20,hw:10,hd:.5},{x:809,z:0,hw:10,hd:.5},{x:791,z:-20,hw:10,hd:.5}])if(Math.abs(x-wall.x)<wall.hw+r&&Math.abs(z-wall.z)<wall.hd+r)return true;return false;}
   if(x>600)return x<686+r||x>714-r||z<-14+r||z>14-r || (Math.abs(x-700)<4+r&&Math.abs(z+5)<1+r);
   return x < -198 || x > 558 || z < -198 || z > 198 || obstacles.some(o=>Math.abs(x-o.x)<o.hw+r&&Math.abs(z-o.z)<o.hd+r);
 }
 // A 2D segment/rectangle test, used for witness line of sight and camera obstruction.
-export function lineBlocked(obstacles,a,b){if(roomOf(a)!==roomOf(b))return true;if(roomOf(a)!=='outside'&&roomOf(a)!=='vault')return false;if(roomOf(a)==='vault'){const steps=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/2);for(let i=1;i<steps;i++){const t=i/steps;if(blocked([],a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t,.05))return true;}return false;}const steps=Math.ceil(Math.hypot(a.x-b.x,a.z-b.z)/2);for(let i=1;i<steps;i++){const t=i/steps;const x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;if(obstacles.some(o=>Math.abs(x-o.x)<o.hw&&Math.abs(z-o.z)<o.hd))return true;}return false;}
+export function lineBlocked(obstacles,a,b){
+  const room=roomOf(a);if(room!==roomOf(b))return true;
+  const walls=room==='outside'?obstacles:room==='shop'?[{x:700,z:-5,hw:4,hd:1}]:room==='vault'?[{x:791,z:20,hw:10,hd:.5},{x:809,z:0,hw:10,hd:.5},{x:791,z:-20,hw:10,hd:.5}]:[];
+  // Exact segment/axis-aligned rectangle intersection; sampling can miss thin walls.
+  return walls.some(w=>{let lo=0,hi=1;for(const axis of ['x','z']){const origin=a[axis],delta=b[axis]-origin,half=axis==='x'?w.hw:w.hd,min=w[axis]-half,max=w[axis]+half;if(Math.abs(delta)<1e-9){if(origin<min||origin>max)return false;continue;}let t1=(min-origin)/delta,t2=(max-origin)/delta;if(t1>t2)[t1,t2]=[t2,t1];lo=Math.max(lo,t1);hi=Math.min(hi,t2);if(lo>hi)return false;}return true;});
+}
+
 export const HELIPAD = { x: -135, z: -135 };
 export function makeHelicopter(){
   const h=new THREE.Group(),paint=mat(0x314c62,{metalness:.35,roughness:.45});
@@ -164,8 +187,8 @@ export function makeBus(){
   for(const x of [-1.4,1.4])for(const z of [-2.7,2.7]){const wheel=cylinder(b,x,.5,z,.5,.5,.4,materials.tire,12);wheel.rotation.z=Math.PI/2;}
   const driver=new THREE.Group();box(driver,-.7,1.8,-2.8,.5,.8,.3,mat(0x517d87));box(driver,-.7,2.4,-2.8,.3,.3,.3,materials.skin);b.add(driver);
   const doors=new THREE.Group();doors.position.set(1.5,0,1.9);for(const z of [-.5,.5]){box(doors,0,1.55,z,.08,2.25,.9,mat(0x60737b));box(doors,.05,1.85,z,.04,1.2,.72,materials.glass);}b.add(doors);
-  for(const [x,z,color] of [[-.8,-.3,0xf18b83],[.8,.4,0x7cb5b0],[-.8,2.5,0xe9c989]]){box(b,x,1.6,z,.5,.65,.35,mat(color));box(b,x,2.1,z,.27,.3,.27,materials.skin);}
-  b.userData={driver,doors,frontWheels:[]};return b;
+  const passengers=[];for(const [x,z,color] of [[-.8,-.3,0xf18b83],[.8,.4,0x7cb5b0],[-.8,2.5,0xe9c989]]){const p=new THREE.Group();box(p,x,1.6,z,.5,.65,.35,mat(color));box(p,x,2.1,z,.27,.3,.27,materials.skin);b.add(p);passengers.push(p);}
+  b.userData={driver,doors,passengers,frontWheels:[]};return b;
 }
 
 export const SCOOTER_RENTAL = { x: -30, z: 9 };

@@ -8,8 +8,8 @@ export function segmentHitsCircle(a, b, center, radius) {
 }
 
 /** A small A* road/sidewalk search for foot officers. It uses 9 m cells aligned to the street grid. */
-export function findFootRoute(start,end,isBlocked) {
-  const spacing=9, minX=-198, maxX=558, minZ=-198, maxZ=198;
+export function findFootRoute(start,end,isBlocked,options={}) {
+  const {spacing=9,minX=-198,maxX=558,minZ=-198,maxZ=198}=options;
   const snap=p=>({x:Math.round(p.x/spacing)*spacing,z:Math.round(p.z/spacing)*spacing});
   const nearest=p=>{const s=snap(p);let best=null,bestDistance=Infinity;for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){const x=s.x+dx*spacing,z=s.z+dz*spacing,d=Math.hypot(p.x-x,p.z-z);if(x>=minX&&x<=maxX&&z>=minZ&&z<=maxZ&&d<bestDistance&&!isBlocked(x,z)){best={x,z};bestDistance=d;}}return best;};
   const first=nearest(start),goal=nearest(end);if(!first||!goal)return [];

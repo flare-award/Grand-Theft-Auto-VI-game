@@ -20,3 +20,8 @@ test('a bus slows for an obstruction without opening its doors',()=>{
   assert.equal(bus.speed,0);assert.equal(bus.doorsOpen,false);assert.equal(bus.dwell,0);
   stepBus(bus,route,.05,false);assert.ok(bus.speed>0);
 });
+test('the conductor reports unpaid fare after a delay only once',async()=>{
+  const { createFareState,stepFare }=await import('../src/buses.js');
+  const fare=createFareState(false);assert.equal(stepFare(fare,4,true),null);assert.equal(stepFare(fare,1,false),null);assert.equal(stepFare(fare,.1,true),'report');assert.equal(stepFare(fare,10,true),null);
+  assert.equal(stepFare(createFareState(true),10,true),null);
+});
