@@ -14,3 +14,9 @@ test('seat challenge only succeeds inside the timing window and before timeout',
   c.elapsed=1.2;assert.equal(seatChallengeSuccess(c),false);
   c.elapsed=8.25;assert.equal(seatChallengeSuccess(c),false);
 });
+test('a bus slows for an obstruction without opening its doors',()=>{
+  const route=BUS_ROUTES[0],bus=createBusMotion(route);bus.dwell=0;bus.doorsOpen=false;bus.speed=8;
+  for(let i=0;i<50;i++)stepBus(bus,route,.05,true);
+  assert.equal(bus.speed,0);assert.equal(bus.doorsOpen,false);assert.equal(bus.dwell,0);
+  stepBus(bus,route,.05,false);assert.ok(bus.speed>0);
+});

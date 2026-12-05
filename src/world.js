@@ -179,3 +179,39 @@ export function makeScooter() {
   const driver=makePerson(0x62bbaa);driver.scale.setScalar(.7);driver.position.set(0,.42,.25);driver.visible=false;scooter.add(driver);
   scooter.userData={driver,frontWheels:[]};return scooter;
 }
+
+/** Simple articulated visual for a dead actor, driven by world-space ragdoll points. */
+export function makeRagdollVisual(person){
+  const u=person.userData, skin=u.head.material, clothing=u.torso.material, pants=u.legs[0].children[0].material, hair=u.hair.material;
+  for(const child of person.children)child.visible=false;
+  person.rotation.set(0,0,0);person.scale.set(1,1,1);
+  const model=new THREE.Group();person.add(model);
+  const part=(material)=>box(model,0,0,0,1,1,1,material);
+  return {torso:part(clothing),head:part(skin),hair:part(hair),leftArm:part(skin),rightArm:part(skin),leftLeg:part(pants),rightLeg:part(pants)};
+}
+export function drawRagdoll(person,visual,points){
+  const hip=points.hips;person.position.set(hip.x,0,hip.z);const local=p=>new THREE.Vector3(p.x-hip.x,p.y,p.z-hip.z);
+  const up=new THREE.Vector3(0,1,0);
+  const limb=(mesh,a,b,width,depth,trim=1)=>{const start=local(a),end=local(b),delta=end.clone().sub(start);mesh.position.copy(start).add(end).multiplyScalar(.5);mesh.scale.set(width,Math.max(.01,delta.length()*trim),depth);mesh.quaternion.setFromUnitVectors(up,delta.normalize());};
+  limb(visual.torso,points.hips,points.head,.64,.34,.78);
+  limb(visual.leftArm,points.head,points.leftHand,.18,.2,.8);limb(visual.rightArm,points.head,points.rightHand,.18,.2,.8);
+  limb(visual.leftLeg,points.hips,points.leftFoot,.24,.27);limb(visual.rightLeg,points.hips,points.rightFoot,.24,.27);
+  visual.head.position.copy(local(points.head));visual.head.scale.set(.38,.42,.34);
+  visual.hair.position.copy(visual.head.position).add(new THREE.Vector3(0,.23,0));visual.hair.scale.set(.4,.1,.36);
+}
+
+export function makeEmergencyVehicle(type){
+  if(type==='police')return makeCar(0xe5e7e9,true);
+  const vehicle=makeCar(type==='medical'?0xf1f1e9:0xd44842);
+  if(type==='medical'){
+    box(vehicle,0,1.8,1.1,2.25,1.2,2.1,mat(0xf1f1e9));
+    for(const x of [-1.14,1.14]){box(vehicle,x,1.8,1.1,.04,.8,.24,mat(0xe04a50));box(vehicle,x,1.8,1.1,.04,.24,.8,mat(0xe04a50));}
+  }else{
+    box(vehicle,0,1.65,1,2.3,.95,2.3,mat(0xd44842));box(vehicle,0,2.2,1,2.2,.15,2.4,materials.chrome);
+    for(const x of [-.8,.8])box(vehicle,x,2.35,1,.08,.08,2.8,materials.chrome);
+    for(let z=-.2;z<2.3;z+=.4)box(vehicle,0,2.36,z,1.7,.08,.08,materials.chrome);
+  }
+  box(vehicle,-.4,2.5,-.7,.5,.15,.35,mat(0xff4e5e,{emissive:0xff1834,emissiveIntensity:1}));
+  box(vehicle,.4,2.5,-.7,.5,.15,.35,mat(0x58bbff,{emissive:0x006aff,emissiveIntensity:1}));
+  return vehicle;
+}
