@@ -17,3 +17,20 @@ test('fixed-step fall is deterministic across frame grouping',()=>{
 });
 
 test('falling joints do not pass through a wall',()=>{const wall=(x)=>x>0&&x<10;const body=createRagdoll({x:-2,y:0,z:0},{x:-10,z:0},150);for(let i=0;i<300;i++){stepRagdoll(body,.01,wall);for(const p of Object.values(body.points))assert.equal(wall(p.x),false);}});
+
+test('arms and legs have separate elbow and knee joints',()=>{
+  const body=createRagdoll({x:0,y:0,z:0},{x:1,z:0},50);
+  for(const name of ['leftElbow','rightElbow','leftKnee','rightKnee'])assert.ok(body.points[name]);
+  for(let i=0;i<200;i++)stepRagdoll(body,.01);
+  for(const [a,b,target] of [['leftElbow','leftHand',.38],['rightElbow','rightHand',.38],['leftKnee','leftFoot',.44],['rightKnee','rightFoot',.44]]){
+    const p=body.points[a],q=body.points[b];assert.ok(Math.abs(Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)-target)<.08);
+  }
+});
+
+test('ragdoll does not freeze after three seconds while still falling',()=>{
+  const body=createRagdoll({x:0,y:30,z:0},{x:0,z:0},0);
+  for(let i=0;i<310;i++)stepRagdoll(body,.01);
+  assert.equal(body.active,true);assert.ok(body.points.hips.y>1);
+  for(let i=0;i<1200&&body.active;i++)stepRagdoll(body,.01);
+  assert.equal(body.active,false);assert.ok(body.points.hips.y<2);
+});

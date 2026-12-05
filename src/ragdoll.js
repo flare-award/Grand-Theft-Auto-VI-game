@@ -1,9 +1,12 @@
 /** Lightweight, fixed-step articulated fall. Positions are in world metres. */
 export const RAGDOLL_STEP = .01;
 const LINKS = [
-  ['hips','head',1.0], ['head','leftHand',.78], ['head','rightHand',.78],
-  ['hips','leftFoot',.87], ['hips','rightFoot',.87], ['leftHand','rightHand',.85],
-  ['leftFoot','rightFoot',.36]
+  ['hips','head',1.0],
+  ['head','leftElbow',.62], ['head','rightElbow',.62],
+  ['leftElbow','leftHand',.38], ['rightElbow','rightHand',.38],
+  ['hips','leftKnee',.44], ['hips','rightKnee',.44],
+  ['leftKnee','leftFoot',.44], ['rightKnee','rightFoot',.44],
+  ['leftElbow','rightElbow',.84], ['leftFoot','rightFoot',.36]
 ];
 export function createRagdoll(position, source, amount=0, yaw=0){
   const right={x:Math.cos(yaw),z:Math.sin(yaw)};
@@ -11,7 +14,8 @@ export function createRagdoll(position, source, amount=0, yaw=0){
   const push=Math.min(7,1+Math.max(0,amount)/30),vx=dx/length*push,vz=dz/length*push;
   const make=(x,y,z)=>({x,y,z,px:x-vx*RAGDOLL_STEP,py:y-.02*RAGDOLL_STEP,pz:z-vz*RAGDOLL_STEP});
   const {x,z}=position,y=Math.max(0,position.y||0);
-  return {points:{hips:make(x,y+.9,z),head:make(x,y+1.9,z),leftHand:make(x-right.x*.5,y+1.3,z-right.z*.5),rightHand:make(x+right.x*.5,y+1.3,z+right.z*.5),leftFoot:make(x-right.x*.18,y+.1,z-right.z*.18),rightFoot:make(x+right.x*.18,y+.1,z+right.z*.18)},elapsed:0,accumulator:0,active:true};
+  const side=(sign,offset,height)=>make(x+right.x*offset*sign,y+height,z+right.z*offset*sign);
+  return {points:{hips:make(x,y+.9,z),head:make(x,y+1.9,z),leftElbow:side(-1,.42,1.45),rightElbow:side(1,.42,1.45),leftHand:side(-1,.6,1.12),rightHand:side(1,.6,1.12),leftKnee:side(-1,.18,.48),rightKnee:side(1,.18,.48),leftFoot:side(-1,.18,.1),rightFoot:side(1,.18,.1)},elapsed:0,settledFor:0,accumulator:0,active:true};
 }
 export function stepRagdoll(ragdoll,dt,isBlocked=()=>false){
   if(!ragdoll.active)return ragdoll;
@@ -29,7 +33,10 @@ export function stepRagdoll(ragdoll,dt,isBlocked=()=>false){
       for(const [a,b,target] of LINKS){const p=ragdoll.points[a],q=ragdoll.points[b],dx=q.x-p.x,dy=q.y-p.y,dz=q.z-p.z,len=Math.hypot(dx,dy,dz)||1,correction=(len-target)/len*.5;p.x+=dx*correction;p.y+=dy*correction;p.z+=dz*correction;q.x-=dx*correction;q.y-=dy*correction;q.z-=dz*correction;}
       for(const p of Object.values(ragdoll.points)){if(isBlocked(p.x,p.z)&&!isBlocked(p.px,p.pz)){p.x=p.px;p.z=p.pz;}if(p.y<.12){p.y=.12;if(p.py<p.y)p.py=p.y;p.px+=(p.x-p.px)*.12;p.pz+=(p.z-p.pz)*.12;}}
     }
-    ragdoll.elapsed+=h;ragdoll.accumulator-=h;if(ragdoll.elapsed>=3){ragdoll.active=false;break;}
+    ragdoll.elapsed+=h;ragdoll.accumulator-=h;
+    const maxSpeed=Math.max(...Object.values(ragdoll.points).map(p=>Math.hypot(p.x-p.px,p.y-p.py,p.z-p.pz)/h));
+    ragdoll.settledFor=maxSpeed<.08?ragdoll.settledFor+h:0;
+    if((ragdoll.elapsed>=.8&&ragdoll.settledFor>=.5)||ragdoll.elapsed>=15){ragdoll.active=false;break;}
   }
   return ragdoll;
 }

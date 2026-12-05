@@ -24,3 +24,10 @@ test('state blending is stable across frame sizes and backward motion reverses g
   stepLocomotion(back,{speed:5,direction:-1},.1);
   assert.ok(Math.abs(a.blend-b.blend)<1e-10);assert.ok(Math.abs(a.phase-b.phase)<1e-10);assert.ok(back.phase<0);
 });
+
+test('panicked NPCs can use the running gait at pedestrian speeds without sliding at rest',()=>{
+  const npc=createLocomotion();for(let i=0;i<50;i++)stepLocomotion(npc,{speed:4,running:true},.02);
+  assert.ok(npc.run>.9);const phase=npc.phase;
+  for(let i=0;i<100;i++)stepLocomotion(npc,{speed:0,running:true},.02);
+  assert.equal(npc.phase,phase);assert.ok(npc.blend<.001);assert.ok(npc.run<.001);
+});

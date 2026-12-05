@@ -246,15 +246,17 @@ export function makeRagdollVisual(person){
   person.rotation.set(0,0,0);person.scale.set(1,1,1);
   const model=new THREE.Group();person.add(model);
   const part=(material)=>box(model,0,0,0,1,1,1,material);
-  return {torso:part(clothing),head:part(skin),hair:part(hair),leftArm:part(skin),rightArm:part(skin),leftLeg:part(pants),rightLeg:part(pants)};
+  return {torso:part(clothing),head:part(skin),hair:part(hair),leftUpperArm:part(skin),leftLowerArm:part(skin),rightUpperArm:part(skin),rightLowerArm:part(skin),leftUpperLeg:part(pants),leftLowerLeg:part(pants),rightUpperLeg:part(pants),rightLowerLeg:part(pants)};
 }
 export function drawRagdoll(person,visual,points){
   const hip=points.hips;person.position.set(hip.x,0,hip.z);const local=p=>new THREE.Vector3(p.x-hip.x,p.y,p.z-hip.z);
   const up=new THREE.Vector3(0,1,0);
   const limb=(mesh,a,b,width,depth,trim=1)=>{const start=local(a),end=local(b),delta=end.clone().sub(start);mesh.position.copy(start).add(end).multiplyScalar(.5);mesh.scale.set(width,Math.max(.01,delta.length()*trim),depth);mesh.quaternion.setFromUnitVectors(up,delta.normalize());};
   limb(visual.torso,points.hips,points.head,.64,.34,.78);
-  limb(visual.leftArm,points.head,points.leftHand,.18,.2,.8);limb(visual.rightArm,points.head,points.rightHand,.18,.2,.8);
-  limb(visual.leftLeg,points.hips,points.leftFoot,.24,.27);limb(visual.rightLeg,points.hips,points.rightFoot,.24,.27);
+  limb(visual.leftUpperArm,points.head,points.leftElbow,.18,.2,.8);limb(visual.leftLowerArm,points.leftElbow,points.leftHand,.17,.19);
+  limb(visual.rightUpperArm,points.head,points.rightElbow,.18,.2,.8);limb(visual.rightLowerArm,points.rightElbow,points.rightHand,.17,.19);
+  limb(visual.leftUpperLeg,points.hips,points.leftKnee,.24,.27);limb(visual.leftLowerLeg,points.leftKnee,points.leftFoot,.22,.25);
+  limb(visual.rightUpperLeg,points.hips,points.rightKnee,.24,.27);limb(visual.rightLowerLeg,points.rightKnee,points.rightFoot,.22,.25);
   visual.head.position.copy(local(points.head));visual.head.scale.set(.38,.42,.34);
   visual.hair.position.copy(visual.head.position).add(new THREE.Vector3(0,.23,0));visual.hair.scale.set(.4,.1,.36);
 }
