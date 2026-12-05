@@ -16,3 +16,17 @@ export function shotgunSpread(random=Math.random){
   const radius=.035*Math.sqrt(random()),angle=random()*Math.PI*2;
   return {horizontal:radius*Math.cos(angle),vertical:radius*Math.sin(angle)};
 }
+
+/** Start the sight ray at the muzzle's forward plane so a third-person camera cannot aim behind the shooter. */
+export function cameraSightSegment(camera,origin,direction,range){
+  const projection=Math.max(0,(origin.x-camera.x)*direction.x+(origin.y-camera.y)*direction.y+(origin.z-camera.z)*direction.z);
+  const start={x:camera.x+direction.x*projection,y:camera.y+direction.y*projection,z:camera.z+direction.z*projection};
+  const length=range+Math.hypot(start.x-origin.x,start.y-origin.y,start.z-origin.z);
+  return {start,end:{x:start.x+direction.x*length,y:start.y+direction.y*length,z:start.z+direction.z*length},length};
+}
+
+/** Point the real muzzle ray towards the sight point; its collision path remains independent of the camera. */
+export function muzzleDirection(origin,aim,fallback){
+  const x=aim.x-origin.x,y=aim.y-origin.y,z=aim.z-origin.z,length=Math.hypot(x,y,z);
+  return length>1e-9?{x:x/length,y:y/length,z:z/length}:{x:fallback.x,y:fallback.y,z:fallback.z};
+}

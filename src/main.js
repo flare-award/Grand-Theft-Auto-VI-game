@@ -15,7 +15,7 @@ import { stepRoadVehicle } from './road-navigation.js';
 import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, refillMagazine, sweptPedestrianImpact, withinBlastRadius, projectileStillHitsActor, recordRecentImpact, decayRecentImpact } from './combat.js';
 import { beginWitnessCall, interruptWitnessCall, stepWitnessCall } from './witness.js';
 import { isGreen, pedestrianMayEnter, PEDESTRIAN_SPEED, signalStopDistance, obstacleGap, stepTrafficSpeed, pedestrianDistance } from './traffic.js';
-import { shotgunSpread } from './projectile.js';
+import { shotgunSpread, cameraSightSegment, muzzleDirection } from './projectile.js';
 import { verticalLook, cameraFov } from './camera-settings.js';
 import { socialAction, saveContacts, readContactSave } from './social.js';
 import { createLocomotion, stepLocomotion } from './locomotion.js';
@@ -175,7 +175,7 @@ class Game {
       const passenger=this.people.find(q=>q.busPassenger&&q.ownerBus===bus&&q.sitting&&q.alive&&distance(q.mesh.position,p)<2.6);if(passenger){this.seatChallenge={...createSeatChallenge(),passenger};toast('Нажми E, когда индикатор окажется в центре');return;}
     }
     const boarding=this.buses.find(b=>b.motion.doorsOpen&&distance(b.mesh.position,p)<6);if(boarding){this.busRide=boarding;this.setBusInteriorVisibility(boarding);this.player.position.set(1200,0,9);this.jumpY=0;this.snapCamera();const paid=this.money>=10;this.busFare=createFareState(paid);if(paid){this.money-=10;this.updateHud();toast(`Маршрут ${boarding.index+1}: оплата $10`);}else toast('Нет денег на билет — кондуктор проверит оплату');return;}
-    if(this.story.state==='idle'&&this.story.mission&&distance(p,MISSION_START)<5){if(this.story.index===1&&this.storeLoot<=0){this.storeLoot=2500;this.jewels.forEach(j=>j.visible=true);}this.story.start(this.storeLoot);sound.beginCinematic();sound.tone(300,.5,'sine',.08,430);$('cinema-title').textContent=this.story.mission.title;ui.hud.classList.add('cinematic-hide');this.hands.visible=false;show($('cinematic'));show($('skip-hint'));this.refreshStory();return;}
+    if(this.story.state==='idle'&&this.story.mission&&distance(p,MISSION_START)<5){if(this.story.index===1&&this.storeLoot<=0){this.storeLoot=2500;this.jewels.forEach(j=>j.visible=true);}this.story.start(this.storeLoot);this.setPlayerCameraVisibility(false);sound.beginCinematic();sound.tone(300,.5,'sine',.08,430);$('cinema-title').textContent=this.story.mission.title;ui.hud.classList.add('cinematic-hide');this.hands.visible=false;show($('cinematic'));show($('skip-hint'));this.refreshStory();return;}
     if(this.canEnterHelicopter(p)){this.enterHelicopter();return;}
     const outsideRoom=EXTRA_ROOMS.find(room=>!isInside(p)&&distance(p,room.door)<5);if(outsideRoom){const from=p.clone();this.player.position.set(outsideRoom.center,0,10);this.companionThroughDoor(from,this.player.position);this.jumpY=0;this.yaw=0;this.pitch=-.12;this.snapCamera();toast(outsideRoom.name);return;}
     const currentRoom=EXTRA_ROOMS.find(room=>room.id===roomOf(p));if(currentRoom&&distance(p,{x:currentRoom.center,z:12})<4){const from=p.clone();this.player.position.set(currentRoom.door.x,0,currentRoom.door.z);this.companionThroughDoor(from,this.player.position);this.jumpY=0;this.snapCamera();return;}
@@ -278,7 +278,7 @@ class Game {
     const w=weapons[this.weapon],ammo=this.ammo[this.weapon];
     if(ammo&&ammo.clip<=0){this.reloadWeapon();return;}
     this.shotCooldown=w.delay;this.weaponAction=.28;this.muzzleFlash=(w.kind==='hands'||w.kind==='bat')?0:.075;if(ammo){ammo.clip--;this.updateAmmo();}
-    const origin=this.player.position.clone().add(new THREE.Vector3(0,1.3,0));
+    const origin=this.player.position.clone().add(new THREE.Vector3(0,this.crouched?.85:this.seated?.95:1.3,0));
     const actors=[...this.people,...this.police].filter(p=>p.alive&&p.mesh.visible);
     if(w.kind==='hands'||w.kind==='bat'){
       const forward=new THREE.Vector3(Math.sin(this.yaw),0,-Math.cos(this.yaw));
@@ -287,29 +287,36 @@ class Game {
     }
     sound.shot(w.kind);this.witnessCrime(this.player.position,1);
     const carTargets=[...this.cars,...this.police.filter(p=>p.carMesh.visible).map(p=>({mesh:p.carMesh,police:true,owner:p}))];
-    for(const vehicle of carTargets)vehicle.mesh.updateMatrixWorld(true);
-    for(const actor of actors)actor.mesh.updateMatrixWorld(true);
+    const roots=new Map();for(const vehicle of carTargets){vehicle.mesh.updateMatrixWorld(true);roots.set(vehicle.mesh,{vehicle});}for(const actor of actors){actor.mesh.updateMatrixWorld(true);roots.set(actor.mesh,{actor});}
+    const findEntityHit=(start,direction,range)=>{
+      const ray=new THREE.Raycaster(start,direction,0,range);
+      for(const hit of ray.intersectObjects([...roots.keys()],true)){
+        let root=hit.object,visible=true;while(root.parent&&root.parent!==this.scene){if(!root.visible)visible=false;root=root.parent;}if(!root.visible||!visible)continue;
+        const entity=roots.get(root);if(!entity)continue;
+        if(entity.vehicle&&hit.object.material===materials.glass)continue;
+        return {...entity,hit};
+      }
+      return null;
+    };
     const cameraDirection=new THREE.Vector3();this.camera.getWorldDirection(cameraDirection);
     const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(this.camera.quaternion);
     const pellets=w.kind==='shotgun'?8:1;
     for(let pellet=0;pellet<pellets;pellet++){
       const spread=pellets>1?shotgunSpread():{horizontal:0,vertical:0};
-      const direction=cameraDirection.clone().addScaledVector(right,spread.horizontal).addScaledVector(up,spread.vertical).normalize();
-      const ray=new THREE.Raycaster(this.camera.position,direction,0,w.range+12);
-      let target=null,targetCar=null,point=null,hitWheel=false,hitOccupant=false,hitZone='body';
-      for(const hit of ray.intersectObjects([...actors.map(p=>p.mesh),...carTargets.map(c=>c.mesh)],true)){
-        let root=hit.object,visible=true;while(root.parent&&root.parent!==this.scene){if(!root.visible)visible=false;root=root.parent;}if(!root.visible||!visible)continue;
-        if(hit.point.distanceTo(origin)>w.range||hit.point.clone().sub(origin).dot(direction)<=.01)continue;
-        const candidate=actors.find(p=>p.mesh===root),vehicle=carTargets.find(c=>c.mesh===root);
-        if(vehicle){if(hit.object.material===materials.glass)continue;targetCar=vehicle;point=hit.point;hitOccupant=!!hit.object.userData.driverZone&&(vehicle.owner?.driving||vehicle.traffic);if(hitOccupant)hitZone=hit.object.userData.driverZone;hitWheel=hit.object.userData.isWheel?(hit.object.userData.wheelId||'front-left'):false;break;}
-        if(candidate){target=candidate;point=hit.point;hitZone=characterHitZone(candidate.mesh,hit.object);break;}
-      }
-      let end=point||origin.clone().addScaledVector(direction,w.range);
+      const sightDirection=cameraDirection.clone().addScaledVector(right,spread.horizontal).addScaledVector(up,spread.vertical).normalize();
+      const sight=cameraSightSegment(this.camera.position,origin,sightDirection,w.range),sightStart=new THREE.Vector3(sight.start.x,sight.start.y,sight.start.z),sightEnd=new THREE.Vector3(sight.end.x,sight.end.y,sight.end.z);
+      const sightEntity=findEntityHit(sightStart,sightDirection,sight.length),sightWorld=firstWorldImpact(this.obstacles,sightStart,sightEnd);
+      let aim=sightEntity?.hit.point||sightEnd;if(sightWorld&&(!sightEntity||sightWorld.fraction*sight.length<sightEntity.hit.distance))aim=new THREE.Vector3(sightWorld.point.x,sightWorld.point.y,sightWorld.point.z);
+      const vector=muzzleDirection(origin,aim,sightDirection),direction=new THREE.Vector3(vector.x,vector.y,vector.z);
+      const impactEntity=findEntityHit(origin,direction,w.range);let target=impactEntity?.actor||null,targetCar=impactEntity?.vehicle||null;
+      let hitWheel=false,hitOccupant=false,hitZone='body',end=impactEntity?.hit.point||origin.clone().addScaledVector(direction,w.range);
+      if(target)hitZone=characterHitZone(target.mesh,impactEntity.hit.object);
+      if(targetCar){const object=impactEntity.hit.object;hitOccupant=!!object.userData.driverZone&&(targetCar.owner?.driving||targetCar.traffic);if(hitOccupant)hitZone=object.userData.driverZone;hitWheel=object.userData.isWheel?(object.userData.wheelId||'front-left'):false;}
       const impact=firstWorldImpact(this.obstacles,origin,end);
       if(impact){const length=origin.distanceTo(end),fraction=Math.max(0,impact.fraction-.02/Math.max(length,.02));end=origin.clone().lerp(end,fraction);target=null;targetCar=null;hitWheel=false;hitOccupant=false;}
       const bullet=new THREE.Mesh(new THREE.SphereGeometry(w.kind==='rocket'?.16:.055,8,6),new THREE.MeshBasicMaterial({color:w.kind==='rocket'?0xff813f:0xffe19b}));bullet.position.copy(origin);this.scene.add(bullet);
       const duration=Math.max(.04,origin.distanceTo(end)/(w.kind==='rocket'?45:180));
-      this.effects.push({mesh:bullet,time:duration,duration,start:origin,end,target,targetCar,hitWheel,hitOccupant,damage:target||hitOccupant?damageAtImpact(w.damage/pellets,hitZone,distance(origin,(target||targetCar).mesh.position),w.range):w.damage/pellets,rocket:w.kind==='rocket',projectile:true});
+      this.effects.push({mesh:bullet,time:duration,duration,start:origin,end,target,targetCar,hitWheel,hitOccupant,damage:target||hitOccupant?damageAtImpact(w.damage/pellets,hitZone,origin.distanceTo((target||targetCar).mesh.position),w.range):w.damage/pellets,rocket:w.kind==='rocket',projectile:true});
     }
   }
   update(dt,t){
@@ -590,8 +597,9 @@ class Game {
   updatePrompt(){if(this.playerDown){show(ui.prompt,false);return;}let text='';const p=this.player.position;if(!this.car&&!this.heli){if(this.hiding)text='E — ВЫЙТИ ИЗ ШКАФА';else if(this.fall&&!this.fall.deployed)text='SPACE — РАСКРЫТЬ ПАРАШЮТ';else if(roomOf(p)==='apartment'&&distance(p,{x:1090,z:4})<4)text='E — СПРЯТАТЬСЯ В ШКАФ';else if(this.story.state==='idle'&&this.story.mission&&distance(p,MISSION_START)<5)text='E — НАЧАТЬ СЮЖЕТНУЮ МИССИЮ';else if(this.canEnterHelicopter(p))text='E — СЕСТЬ В ВЕРТОЛЁТ';else if(!isInside(p)&&EXTRA_ROOMS.some(room=>distance(p,room.door)<5))text='E — ВОЙТИ В ЗДАНИЕ';else if(EXTRA_ROOMS.some(room=>room.id===roomOf(p)&&distance(p,{x:room.center,z:12})<4))text='E — ВЫЙТИ';else if(this.nearContact(p))text=`E — ПОГОВОРИТЬ: ${this.nearContact(p).contactName}`;else if(roomOf(p)==='armory'&&distance(p,{x:900,z:-5})<5)text='E — КУПИТЬ БОЕПРИПАСЫ · $200';else if(roomOf(p)==='apartment'&&distance(p,{x:1100,z:-6})<6)text='E — ОТДОХНУТЬ';else if(!isInside(p)&&distance(p,VAULT_DOOR)<5)text='E — ВОЙТИ В ГАЛЕРЕЮ';else if(roomOf(p)==='vault'&&distance(p,VAULT_EXIT)<4)text='E — ВЫЙТИ ИЗ ГАЛЕРЕИ';else if(roomOf(p)==='vault'&&VAULT_LOOT.some((v,i)=>!this.vaultCollected[i]&&distance(p,v)<4))text='E — СОБРАТЬ ДРАГОЦЕННОСТЬ';else if(!isInside(p)&&distance(p,STORE_DOOR)<5)text='E — ВОЙТИ В ЮВЕЛИРНЫЙ';else if(isInside(p)&&distance(p,INSIDE_EXIT)<4)text='E — ВЫЙТИ ИЗ МАГАЗИНА';else if(isInside(p)&&distance(p,JEWELS)<5&&!this.robbery)text='E — НАЧАТЬ ОГРАБЛЕНИЕ';else if(this.cars.some(c=>c.rental&&distance(c.mesh.position,p)<5))text=this.cars.find(c=>c.rental&&distance(c.mesh.position,p)<5).paid?'E — СЕСТЬ НА САМОКАТ':'E — АРЕНДА САМОКАТА · $100';else if(this.cars.some(c=>distance(c.mesh.position,p)<5&&Math.abs(c.speed)<7))text='E — СЕСТЬ В МАШИНУ';else if(this.seatChallenge)text='E — ПОПРОСИТЬ МЕСТО';else if(this.seated)text='E — ВСТАТЬ';else if(this.busRide&&this.people.some(q=>q.busPassenger&&q.ownerBus===this.busRide&&q.sitting&&q.alive&&distance(q.mesh.position,p)<2.6))text='E — ПОПРОСИТЬ МЕСТО';else if(this.busRide&&roomOf(p)==='bus'&&distance(p,{x:1200,z:10})<4)text=this.busRide.motion.doorsOpen?'E — ВЫЙТИ ИЗ АВТОБУСА':'ДОЖДИСЬ ОСТАНОВКИ';else if(this.busRide&&roomOf(p)==='bus'&&distance(p,{x:1200,z:-9})<4)text='E — УГНАТЬ АВТОБУС';else if(this.buses.some(b=>b.motion.doorsOpen&&distance(b.mesh.position,p)<6))text='E — СЕСТЬ В АВТОБУС · $10';else if(isWater(p))text='ПЛЫВИ К БЕРЕГУ · W A S D';}if(!text&&document.pointerLockElement!==this.renderer.domElement&&ui.phone.classList.contains('hidden')&&ui['weapon-wheel'].classList.contains('hidden'))text='КЛИКНИ ПО ИГРЕ ДЛЯ УПРАВЛЕНИЯ МЫШЬЮ';ui.prompt.textContent=text;show(ui.prompt,!!text);}
   snapCamera(){this.camera.position.copy(this.car?.mesh.position||this.heli?.mesh.position||this.player.position);this.updateCamera(.8);}
   updateCombatAnimation(dt){this.weaponAction=Math.max(0,this.weaponAction-dt);this.muzzleFlash=Math.max(0,this.muzzleFlash-dt);const action=Math.sin(Math.PI*this.weaponAction/.28),reload=this.reloading>0&&this.reloadIndex===this.weapon?Math.sin(Math.PI*(1-this.reloading/weapons[this.weapon].reload)):0;this.hands.position.set(0,-reload*.18,action*.12);this.hands.rotation.set(-action*.18+reload*.3,0,reload*.12);for(const model of Object.values(this.heldModels))model.userData.flash.visible=model.visible&&this.muzzleFlash>0;if(!this.car&&!this.heli&&!this.hiding&&this.arrestTimer<1.5&&this.weaponAction>0)this.player.userData.arms[1].rotation.x+=action*(this.weapon===0?1.3:.7);}
+  setPlayerCameraVisibility(firstPerson){const u=this.player.userData;u.torso.visible=!firstPerson;for(const part of [...u.arms,...u.legs])part.visible=!firstPerson;u.head.visible=!firstPerson;u.hair.visible=!firstPerson&&settings.appearance.hairStyle!=='bald';if(u.faceDetails)u.faceDetails.visible=!firstPerson;u.eyes.forEach(eye=>eye.visible=!firstPerson);u.glasses.visible=!firstPerson&&settings.appearance.glasses==='on';u.hat.visible=!firstPerson&&settings.appearance.hat==='on';}
   updateCamera(dt){const target=this.playerDown?.mesh||this.car?.mesh||this.heli?.mesh||this.player,pos=target.position,inside=isInside(pos),firstPerson=this.firstPerson&&!this.playerDown,eye=this.playerDown?.mesh?.5:this.car?1.5:(this.crouched?1.05:1.65);const direction=new THREE.Vector3(Math.sin(this.yaw)*Math.cos(this.pitch),Math.sin(this.pitch),-Math.cos(this.yaw)*Math.cos(this.pitch));
-    this.player.userData.head.visible=!firstPerson;this.player.userData.hair.visible=!firstPerson&&settings.appearance.hairStyle!=='bald';if(this.player.userData.faceDetails)this.player.userData.faceDetails.visible=!firstPerson;this.player.userData.eyes.forEach(eye=>eye.visible=!firstPerson);this.player.userData.glasses.visible=!firstPerson&&settings.appearance.glasses==='on';this.player.userData.hat.visible=!firstPerson&&settings.appearance.hat==='on';this.hands.visible=firstPerson&&!this.car&&!this.heli&&(this.mouse.right||this.weapon>0||this.weaponAction>0||this.pitch<-.25);this.gun.visible=this.weapon>0;
+    this.setPlayerCameraVisibility(firstPerson);this.hands.visible=firstPerson&&!this.car&&!this.heli&&(this.mouse.right||this.weapon>0||this.weaponAction>0||this.pitch<-.25);this.gun.visible=this.weapon>0;
     if(firstPerson){const desired=pos.clone().add(new THREE.Vector3(0,eye,0));this.camera.position.lerp(desired,Math.min(1,dt*18));this.camera.lookAt(this.camera.position.clone().add(direction));}
     else{const center=pos.clone().add(new THREE.Vector3(0,eye,0));const dist=this.mouse.right?5.5:this.heli?17:this.car?11:8;let desired=center.clone().addScaledVector(direction,-dist);desired.y+=this.car?2.5:1.4;
       // Bring the camera towards the player when a wall would obstruct the view.

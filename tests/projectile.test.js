@@ -24,3 +24,14 @@ test('shotgun spread is bounded and varies with randomness',()=>{
   const center=shotgunSpread(()=>0);assert.deepEqual(center,{horizontal:0,vertical:0});
   const edge=shotgunSpread(()=>1);assert.ok(Math.hypot(edge.horizontal,edge.vertical)<=.03500001);
 });
+
+test('third-person sight begins at the muzzle plane and the physical ray converges on aim',async()=>{
+  const {cameraSightSegment,muzzleDirection}=await import('../src/projectile.js');
+  const camera={x:4,y:2,z:6},origin={x:0,y:1.3,z:0},direction={x:0,y:0,z:-1};
+  const sight=cameraSightSegment(camera,origin,direction,55);
+  assert.equal(sight.start.z,0);assert.equal(sight.start.x,4);assert.ok(sight.length>55);
+  const aim={x:2,y:1.3,z:-10},shot=muzzleDirection(origin,aim,direction);
+  assert.ok(Math.abs(Math.hypot(shot.x,shot.y,shot.z)-1)<1e-12);assert.ok(shot.x>0&&shot.z<0);
+  assert.deepEqual(muzzleDirection(origin,origin,direction),direction);
+  const inFront=cameraSightSegment({x:0,y:1,z:-2},origin,direction,20);assert.equal(inFront.start.z,-2);
+});
