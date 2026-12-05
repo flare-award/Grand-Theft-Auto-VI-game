@@ -12,7 +12,7 @@ import { findFootRoute, segmentHitsCircle, officerSeesTarget, stepSearchTimer } 
 import { createRagdoll, stepRagdoll, applyRagdollImpulse, createRagdollRecovery, stepRagdollRecovery } from './ragdoll.js';
 import { createPlayerDown, stepPlayerDown } from './player-down.js';
 import { stepRoadVehicle } from './road-navigation.js';
-import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, createMeleeSwing, stepMeleeSwing, meleeSwingPose, refillMagazine, sweptPedestrianImpact, withinBlastRadius, projectileStillHitsActor, recordRecentImpact, decayRecentImpact } from './combat.js';
+import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, createMeleeSwing, createHostileSwing, stepMeleeSwing, meleeSwingPose, refillMagazine, sweptPedestrianImpact, withinBlastRadius, projectileStillHitsActor, recordRecentImpact, decayRecentImpact } from './combat.js';
 import { beginWitnessCall, interruptWitnessCall, stepWitnessCall } from './witness.js';
 import { isGreen, pedestrianMayEnter, PEDESTRIAN_SPEED, signalStopDistance, obstacleGap, stepTrafficSpeed, pedestrianDistance } from './traffic.js';
 import { shotgunSpread, cameraSightSegment, muzzleDirection } from './projectile.js';
@@ -149,7 +149,7 @@ class Game {
   }
   addCar(x,z,angle,color,police=false,kind='sedan'){const profile=VEHICLE_PROFILES[kind]||VEHICLE_PROFILES.sedan;const mesh=makeCar(color,police,kind);mesh.position.set(x,0,z);mesh.rotation.y=angle;this.scene.add(mesh);const c={mesh,angle,speed:0,steering:0,traffic:false,health:profile.health,kind,police};this.cars.push(c);return c;}
   setBusInteriorVisibility(bus){for(const p of this.people)if(p.busPassenger)p.mesh.visible=p.ownerBus===bus;}
-  evacuateBusPassenger(person,bus){if(person.knockdown)this.recoverPerson(person);const candidates=[[4,0],[-4,0],[0,5],[0,-5]],spot=candidates.find(([x,z])=>!blocked(this.obstacles,bus.mesh.position.x+x,bus.mesh.position.z+z,.45))||[4,0];person.mesh.position.set(bus.mesh.position.x+spot[0],0,bus.mesh.position.z+spot[1]);person.mesh.visible=true;person.busPassenger=false;person.ownerBus=null;person.bodyBus=null;person.sitting=false;if(person.ragdoll)person.ragdoll.active=false;if(person.seatIndex!==undefined)bus.mesh.userData.passengers[person.seatIndex].visible=false;}
+  evacuateBusPassenger(person,bus){person.meleeSwing=null;if(person.knockdown)this.recoverPerson(person);const candidates=[[4,0],[-4,0],[0,5],[0,-5]],spot=candidates.find(([x,z])=>!blocked(this.obstacles,bus.mesh.position.x+x,bus.mesh.position.z+z,.45))||[4,0];person.mesh.position.set(bus.mesh.position.x+spot[0],0,bus.mesh.position.z+spot[1]);person.mesh.visible=true;person.busPassenger=false;person.ownerBus=null;person.bodyBus=null;person.sitting=false;if(person.ragdoll)person.ragdoll.active=false;if(person.seatIndex!==undefined)bus.mesh.userData.passengers[person.seatIndex].visible=false;}
   boardCompanion(car){const guest=this.companion;if(!guest?.alive||guest.knockdown||!this.companionFollowing||guest.panic>0||guest.anger>0||!car.mesh.userData.passenger||roomOf(guest.mesh.position)!=='outside'||distance(guest.mesh.position,car.mesh.position)>9)return;this.companionCar=car;car.mesh.userData.passenger.visible=true;guest.mesh.visible=false;guest.route=null;}
   releaseCompanion(){const car=this.companionCar,guest=this.companion;if(!car||!guest)return;this.companionCar=null;if(car.mesh.userData.passenger)car.mesh.userData.passenger.visible=false;const a=car.angle,c=Math.cos(a),s=Math.sin(a);const spots=[[4,0],[-4,0],[0,5],[0,-5]];const spot=spots.map(([x,z])=>({x:car.mesh.position.x+x*c+z*s,z:car.mesh.position.z+x*s-z*c})).find(p=>!blocked(this.obstacles,p.x,p.z,.45)&&!isWater(p));guest.mesh.position.set(spot?.x??this.player.position.x,0,spot?.z??this.player.position.z);guest.mesh.visible=true;guest.route=null;}
   addPerson(x,z,color,inside=false){const mesh=makePerson(color,0x40515a,Math.random()<.14?0x754838:0xd99b79);mesh.scale.setScalar(.9);mesh.position.set(x,0,z);this.scene.add(mesh);const p={mesh,angle:rand(0,Math.PI*2),timer:rand(1,4),alive:true,health:100,panic:0,call:0,reportCooldown:0,seenBodies:new Set(),fightBack:Math.random()<.25,attackCooldown:0,corpseTime:0,inside};this.people.push(p);return p;}
@@ -233,6 +233,7 @@ class Game {
   }
   damagePerson(person,amount,source){
     if(!person.alive||!Number.isFinite(amount)||amount<=0)return;
+    if(person.meleeSwing){person.meleeSwing=null;person.attackCooldown=Math.max(person.attackCooldown||0,.6);}
     const accumulatedImpact=recordRecentImpact(person,amount);person.health=(person.health??130)-amount;person.hitReaction=.35;person.hitDirection=hitDirection(person.mesh.position,source,person.mesh.rotation.y);interruptWitnessCall(person);
     this.spawnBlood(person.mesh.position,source,amount);
     if(person.knockdown){if(person.knockdown.recovery){person.knockdown.recovery=null;person.knockdown.remaining=1.2;}applyRagdollImpulse(person.ragdoll,source,amount);}
@@ -318,6 +319,15 @@ class Game {
       this.effects.push({mesh:bullet,time:duration,duration,start:origin,end,target,targetCar,hitWheel,hitOccupant,damage:target||hitOccupant?damageAtImpact(w.damage/pellets,hitZone,origin.distanceTo((target||targetCar).mesh.position),w.range):w.damage/pellets,rocket:w.kind==='rocket',projectile:true});
     }
   }
+  meleeBlocked(a,b,startHeight=1.2,endHeight=1){
+    if(roomOf(a)!==roomOf(b))return true;
+    const start=new THREE.Vector3(a.x,a.y+startHeight,a.z),end=new THREE.Vector3(b.x,b.y+endHeight,b.z);
+    if(firstWorldImpact(this.obstacles,start,end))return true;
+    const vector=end.clone().sub(start),length=vector.length();if(length<1e-6)return false;
+    const vehicles=[...this.cars.map(c=>c.mesh),...this.police.map(officer=>officer.carMesh),...this.buses.map(bus=>bus.mesh),...this.services.map(service=>service.mesh)].filter(mesh=>mesh?.visible&&mesh.parent===this.scene);
+    for(const vehicle of vehicles)vehicle.updateMatrixWorld(true);
+    return new THREE.Raycaster(start,vector.normalize(),0,length).intersectObjects(vehicles,true).some(hit=>{let part=hit.object;while(part&&part!==this.scene){if(!part.visible)return false;part=part.parent;}return true;});
+  }
   updateMelee(dt){
     const swing=this.meleeSwing;if(!swing)return;
     const p=this.player.position;
@@ -326,16 +336,7 @@ class Game {
     if(impact){
       const w=weapons[this.weapon],forward={x:Math.sin(swing.yaw),z:-Math.cos(swing.yaw)};
       const actors=[...this.people,...this.police].filter(actor=>actor.alive&&actor.mesh.visible);
-      const vehicles=[...this.cars.map(c=>c.mesh),...this.police.map(officer=>officer.carMesh),...this.buses.map(bus=>bus.mesh),...this.services.map(service=>service.mesh)].filter(mesh=>mesh?.visible&&mesh.parent===this.scene);
-      const blocked=(a,b)=>{
-        if(roomOf(a)!==roomOf(b))return true;
-        const start=new THREE.Vector3(a.x,a.y+(this.crouched?.85:this.seated?.95:1.2),a.z),end=new THREE.Vector3(b.x,b.y+(actors.find(actor=>actor.mesh.position===b)?.knockdown?.25:1),b.z);
-        if(firstWorldImpact(this.obstacles,start,end))return true;
-        const vector=end.clone().sub(start),length=vector.length();if(length<1e-6)return false;
-        for(const vehicle of vehicles)vehicle.updateMatrixWorld(true);
-        const ray=new THREE.Raycaster(start,vector.normalize(),0,length);
-        return ray.intersectObjects(vehicles,true).some(hit=>{let part=hit.object;while(part&&part!==this.scene){if(!part.visible)return false;part=part.parent;}return true;});
-      };
+      const blocked=(a,b)=>this.meleeBlocked(a,b,this.crouched?.85:this.seated?.95:1.2,actors.find(actor=>actor.mesh.position===b)?.knockdown?.25:1);
       const target=selectMeleeTarget(p,forward,actors,w.range,blocked);
       if(target){this.damagePerson(target,w.damage,p);this.witnessCrime(p,1);}
     }
@@ -507,23 +508,33 @@ class Game {
       if(p.panic>0){p.panic-=dt;for(const other of this.people){if(other!==p&&other.alive&&other.mesh.visible&&other.panic<=0&&Math.abs(other.mesh.position.y-p.mesh.position.y)<3&&distance(other.mesh.position,p.mesh.position)<4&&!lineBlocked(this.obstacles,other.mesh.position,p.mesh.position))other.panic=8;}}
       const corpse=this.people.find(q=>!q.alive&&q.mesh.visible&&!p.seenBodies.has(q)&&Math.abs(q.mesh.position.y-p.mesh.position.y)<3&&distance(q.mesh.position,p.mesh.position)<12&&!lineBlocked(this.obstacles,p.mesh.position,q.mesh.position));if(corpse){p.seenBodies.add(corpse);p.panic=20;if(!this.wanted)beginWitnessCall(p,2,rand(2,5));}
       if(p===this.companion&&this.companionFollowing&&!this.car&&!this.heli&&roomOf(p.mesh.position)===roomOf(target)&&p.panic<=0&&!p.anger){const dist=distance(p.mesh.position,target);if(dist>3){let next=target;const room=roomOf(target);if(p.route?.length||lineBlocked(this.obstacles,p.mesh.position,target)){const changed=!p.routeGoal||distance(p.routeGoal,target)>6;p.routeTimer=Math.max(0,(p.routeTimer||0)-dt);if(changed||(!p.route?.length&&p.routeTimer===0)){p.route=findFootRoute(p.mesh.position,target,(x,z)=>roomOf({x,z})!==room||blocked(this.obstacles,x,z,.45)||(room==='outside'&&isWater({x,z})),interiorGrid(room)||undefined);p.routeGoal={x:target.x,z:target.z};p.routeTimer=2;}while(p.route?.length&&distance(p.mesh.position,p.route[0])<.01)p.route.shift();next=p.route?.[0]||target;}const d=new THREE.Vector3(next.x-p.mesh.position.x,0,next.z-p.mesh.position.z);this.moveCop(p,d,dt,Math.min(4.5,d.length()/Math.max(dt,.001)));}continue;}
-      if(p.busPassenger&&p.panic>0){if(p.sitting){p.sitting=false;p.mesh.position.y=0;}const exit=new THREE.Vector3(1200,0,10).sub(p.mesh.position);if(exit.length()<1.5){if(p.ownerBus?.motion.doorsOpen)this.evacuateBusPassenger(p,p.ownerBus);}else{this.moveCop(p,exit,dt,Math.min(4,exit.length()/Math.max(dt,.001)));}continue;}
+      if(p.busPassenger&&p.panic>0){p.meleeSwing=null;if(p.sitting){p.sitting=false;p.mesh.position.y=0;}const exit=new THREE.Vector3(1200,0,10).sub(p.mesh.position);if(exit.length()<1.5){if(p.ownerBus?.motion.doorsOpen)this.evacuateBusPassenger(p,p.ownerBus);}else{this.moveCop(p,exit,dt,Math.min(4,exit.length()/Math.max(dt,.001)));}continue;}
       if(p.sitting&&p.panic<=0&&!p.anger)continue;if(p.sitting){p.sitting=false;p.mesh.position.y=0;}
       if(p.conductor&&p.panic<=0&&!p.anger)continue;
       if(p.sunbathing&&p.panic<=0&&!p.anger)continue;if(p.sunbathing){p.sunbathing=false;p.mesh.rotation.z=0;p.mesh.position.y=0;}if(p.leader?.alive&&p.panic<=0&&distance(p.mesh.position,p.leader.mesh.position)>3){const d=p.leader.mesh.position.clone().sub(p.mesh.position);p.angle=Math.atan2(d.x,-d.z);}
       p.timer-=dt;if(p.timer<=0){if(p.sidewalk)p.sidewalk.dir*=-1;else p.angle+=rand(-1.5,1.5);p.timer=rand(6,15);}if(p.sidewalk&&p.panic<=0&&!p.anger){p.angle=p.sidewalk.vertical?(p.sidewalk.dir>0?Math.PI:0):(p.sidewalk.dir>0?Math.PI/2:-Math.PI/2);}if(p.panic>0&&distance(p.mesh.position,target)<25){const d=p.mesh.position.clone().sub(target);p.angle=Math.atan2(d.x,-d.z);}
       let chaseLimit=Infinity;
-      if(p.anger>0){p.anger=Math.max(0,p.anger-dt);p.attackCooldown=Math.max(0,p.attackCooldown-dt);const room=roomOf(p.mesh.position),canEngage=!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&room===roomOf(target)&&Math.abs(p.mesh.position.y-target.y)<2.5;
-        if(canEngage){const d=target.clone().sub(p.mesh.position),visible=!lineBlocked(this.obstacles,p.mesh.position,target);if(d.length()<2&&visible&&p.attackCooldown<=0){this.damagePlayer(8,p.mesh.position);p.attackCooldown=1.2;}
-          let next=target;if(!visible||p.angerRoute?.length){const changed=!p.angerGoal||distance(p.angerGoal,target)>6;p.angerRetry=Math.max(0,(p.angerRetry||0)-dt);if(changed||(!p.angerRoute?.length&&p.angerRetry===0)){p.angerRoute=findFootRoute(p.mesh.position,target,(x,z)=>roomOf({x,z})!==room||blocked(this.obstacles,x,z,.45)||(room==='outside'&&isWater({x,z})),interiorGrid(room)||undefined);p.angerGoal={x:target.x,z:target.z};p.angerRetry=2;}while(p.angerRoute?.length&&distance(p.mesh.position,p.angerRoute[0])<.25)p.angerRoute.shift();next=p.angerRoute?.[0]||target;}
-          const dx=next.x-p.mesh.position.x,dz=next.z-p.mesh.position.z;p.angle=Math.atan2(dx,-dz);chaseLimit=Math.hypot(dx,dz);
-        }else{p.angerRoute=null;p.angerGoal=null;}
-      }
+      if(p.anger>0){p.anger=Math.max(0,p.anger-dt);p.attackCooldown=Math.max(0,p.attackCooldown-dt);const room=roomOf(p.mesh.position),canEngage=p.mesh.visible&&!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&room===roomOf(target)&&Math.abs(p.mesh.position.y-target.y)<2.5;
+        if(canEngage){const d=target.clone().sub(p.mesh.position),visible=!lineBlocked(this.obstacles,p.mesh.position,target);
+          if(p.meleeSwing){
+            const swing=p.meleeSwing,{impact,finished}=stepMeleeSwing(swing,dt);chaseLimit=0;p.angle=swing.yaw;
+            if(impact){const forward={x:Math.sin(swing.yaw),z:-Math.cos(swing.yaw)},player={mesh:this.player};
+              if(Math.abs(p.mesh.position.y-target.y)<1.5&&selectMeleeTarget(p.mesh.position,forward,[player],2,(a,b)=>this.meleeBlocked(a,b,1,this.crouched?.85:this.seated?.95:1.1)))this.damagePlayer(8,p.mesh.position);
+            }
+            if(finished)p.meleeSwing=null;
+          }else if(d.length()<2&&visible&&p.attackCooldown<=0&&!this.meleeBlocked(p.mesh.position,target,1,this.crouched?.85:this.seated?.95:1.1)){
+            p.angle=Math.atan2(d.x,-d.z);p.meleeSwing=createHostileSwing(p.angle,p.mesh.position);p.attackCooldown=1.4;chaseLimit=0;
+          }else{
+            let next=target;if(!visible||p.angerRoute?.length){const changed=!p.angerGoal||distance(p.angerGoal,target)>6;p.angerRetry=Math.max(0,(p.angerRetry||0)-dt);if(changed||(!p.angerRoute?.length&&p.angerRetry===0)){p.angerRoute=findFootRoute(p.mesh.position,target,(x,z)=>roomOf({x,z})!==room||blocked(this.obstacles,x,z,.45)||(room==='outside'&&isWater({x,z})),interiorGrid(room)||undefined);p.angerGoal={x:target.x,z:target.z};p.angerRetry=2;}while(p.angerRoute?.length&&distance(p.mesh.position,p.angerRoute[0])<.25)p.angerRoute.shift();next=p.angerRoute?.[0]||target;}
+            const dx=next.x-p.mesh.position.x,dz=next.z-p.mesh.position.z;p.angle=Math.atan2(dx,-dz);chaseLimit=Math.hypot(dx,dz);
+          }
+        }else{p.angerRoute=null;p.angerGoal=null;p.meleeSwing=null;}
+      }else p.meleeSwing=null;
       let speed=(p.panic>0||p.anger>0)?4:(p.sidewalk?PEDESTRIAN_SPEED:1.5),travel=Math.min(speed*dt,chaseLimit);if(p.sidewalk&&p.panic<=0&&!p.anger){const coordinate=p.sidewalk.vertical?p.mesh.position.z:p.mesh.position.x;travel=pedestrianDistance(coordinate,p.sidewalk.dir,travel,pedestrianMayEnter(p.sidewalk.vertical,trafficTime));if(Math.abs(coordinate)>192&&Math.sign(coordinate)===p.sidewalk.dir){p.sidewalk.dir*=-1;travel=0;}}const nx=p.mesh.position.x+Math.sin(p.angle)*travel,nz=p.mesh.position.z-Math.cos(p.angle)*travel;
       const hitPlayer=!this.car&&!this.heli&&!this.hiding&&Math.abs(p.mesh.position.y-this.player.position.y)<2&&distance({x:nx,z:nz},this.player.position)<.7;const hitCrowd=this.people.some(other=>other!==p&&other.alive&&other.mesh.visible&&Math.abs(other.mesh.position.y-p.mesh.position.y)<2&&distance(other.mesh.position,{x:nx,z:nz})<.65);
       if(!this.pedestrianBlocked(p.mesh.position,nx,nz)&&!hitPlayer&&!hitCrowd){p.mesh.position.x=nx;p.mesh.position.z=nz;}else p.angle+=Math.PI*.7;
-      if(p.swimmer)p.mesh.position.y=isWater(p.mesh.position)?-.75+Math.sin(t*3)*.08:0;p.mesh.rotation.y=p.angle;
-      }finally{if(p.alive&&p.mesh.visible&&!p.sitting&&!p.sunbathing){const travelled=Math.hypot(p.mesh.position.x-beforeX,p.mesh.position.z-beforeZ);const speed=dt>0&&travelled<=12*dt+.1?travelled/dt:0;p.locomotion ||= createLocomotion();const pose=stepLocomotion(p.locomotion,{speed,water:!!p.swimmer&&isWater(p.mesh.position),running:p.panic>0||p.anger>0},dt);const u=p.mesh.userData;u.legs[0].rotation.x=pose.leftLeg;u.legs[1].rotation.x=pose.rightLeg;u.arms[0].rotation.x=pose.leftArm;u.arms[1].rotation.x=pose.rightArm;u.torso.rotation.x=pose.lean;}}
+      if(p.swimmer)p.mesh.position.y=isWater(p.mesh.position)?-.75+Math.sin(t*3)*.08:0;p.mesh.rotation.y=-p.angle;
+      }finally{if(p.alive&&p.mesh.visible&&!p.sitting&&!p.sunbathing){const travelled=Math.hypot(p.mesh.position.x-beforeX,p.mesh.position.z-beforeZ);const speed=dt>0&&travelled<=12*dt+.1?travelled/dt:0;p.locomotion ||= createLocomotion();const pose=stepLocomotion(p.locomotion,{speed,water:!!p.swimmer&&isWater(p.mesh.position),running:p.panic>0||p.anger>0},dt);const u=p.mesh.userData;u.legs[0].rotation.x=pose.leftLeg;u.legs[1].rotation.x=pose.rightLeg;u.arms[0].rotation.x=pose.leftArm;u.arms[1].rotation.x=pose.rightArm;u.torso.rotation.x=pose.lean;if(p.meleeSwing){p.mesh.rotation.y=-p.meleeSwing.yaw;u.arms[1].rotation.x+=1.3*meleeSwingPose(p.meleeSwing);}}}
     }
     for(const p of this.people.filter(person=>!person.alive&&person.corpseTime<=0)){this.scene.remove(p.mesh);}this.people=this.people.filter(person=>person.alive||person.corpseTime>0);
   }

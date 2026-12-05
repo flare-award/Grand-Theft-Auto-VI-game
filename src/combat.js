@@ -32,6 +32,10 @@ export function createMeleeSwing(kind,yaw,origin){
   const bat=kind==='bat';
   return {kind,yaw,origin:{x:origin.x,y:origin.y,z:origin.z},elapsed:0,contact:bat?.22:.14,duration:bat?.5:.36,resolved:false};
 }
+/** Hostile pedestrians telegraph their strike longer than the player's punch. */
+export function createHostileSwing(yaw,origin){
+  const swing=createMeleeSwing('hands',yaw,origin);swing.contact=.45;swing.duration=.7;return swing;
+}
 export function stepMeleeSwing(swing,dt){
   const before=swing.elapsed;swing.elapsed=Math.min(swing.duration,before+Math.max(0,dt));
   const impact=!swing.resolved&&swing.elapsed>=swing.contact;

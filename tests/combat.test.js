@@ -79,3 +79,12 @@ test('melee wind-up reaches one contact and returns even across a large frame',a
     assert.deepEqual(stepMeleeSwing(skipped,10),{impact:false,finished:true});
   }
 });
+
+test('hostile strike gives a visible wind-up and resolves once at contact',async()=>{
+  const {createHostileSwing,stepMeleeSwing,meleeSwingPose}=await import('../src/combat.js');
+  const swing=createHostileSwing(Math.PI/2,{x:0,y:0,z:0});
+  assert.equal(swing.contact,.45);assert.equal(swing.duration,.7);
+  assert.equal(stepMeleeSwing(swing,.2).impact,false);assert.ok(meleeSwingPose(swing)>.6);
+  assert.equal(stepMeleeSwing(swing,.25).impact,true);assert.ok(Math.abs(meleeSwingPose(swing)-1)<1e-12);
+  assert.deepEqual(stepMeleeSwing(swing,1),{impact:false,finished:true});
+});
