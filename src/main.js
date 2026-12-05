@@ -9,7 +9,7 @@ import { CharacterPreview } from './editor.js';
 import { BUS_ROUTES, createBusMotion, stepBus, createSeatChallenge, seatChallengePhase, seatChallengeSuccess, createFareState, stepFare } from './buses.js';
 import { roofHeight, stepFall, helicopterLandingHeight } from './flight.js';
 import { findFootRoute, segmentHitsCircle, officerSeesTarget, stepSearchTimer } from './police-ai.js';
-import { createRagdoll, stepRagdoll, applyRagdollImpulse } from './ragdoll.js';
+import { createRagdoll, stepRagdoll, applyRagdollImpulse, createRagdollRecovery, stepRagdollRecovery } from './ragdoll.js';
 import { createPlayerDown, stepPlayerDown } from './player-down.js';
 import { stepRoadVehicle } from './road-navigation.js';
 import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, refillMagazine, sweptPedestrianImpact, withinBlastRadius, projectileStillHitsActor, recordRecentImpact, decayRecentImpact } from './combat.js';
@@ -199,7 +199,7 @@ class Game {
   updateHud(){ui.wanted.textContent='★'.repeat(this.wanted);show(ui.wanted,this.wanted>0);show(ui['wanted-status'],this.wanted>0);ui.cash.textContent=`$ ${this.money.toLocaleString('ru-RU')}`;ui['health-bar'].style.width=`${this.health}%`;ui['health-num'].textContent=Math.ceil(this.health);ui['stamina-bar'].style.width=`${this.stamina}%`;document.querySelector('.map-wrap').classList.toggle('alert',this.wanted>0);}
   reportCrime(level=1){this.wanted=nextWanted(this.wanted,level);this.crimeTimer=180;const location=this.car?.mesh.position||this.heli?.mesh.position||this.player.position;this.lastPoliceSighting={x:location.x,y:location.y,z:location.z};this.policeTimer=0;this.dispatchDelay=Math.max(this.dispatchDelay,7);this.updateHud();toast('Вызвана полиция. Патруль уже в пути');}
   witnessCrime(pos,level=1){let found=false;for(const p of this.people){if(!p.alive||p.knockdown||!p.mesh.visible||Math.abs(p.mesh.position.y-(pos.y??0))>=3||distance(p.mesh.position,pos)>25||lineBlocked(this.obstacles,p.mesh.position,pos))continue;p.panic=20;if(!this.wanted&&beginWitnessCall(p,level,rand(2,5)))found=true;}if(found)toast('Очевидцы в панике — кто-то звонит в полицию');}
-  damagePlayer(amount,source){if(this.playerDown||!Number.isFinite(amount)||amount<=0)return;this.health=Math.max(0,this.health-amount);this.playerHitReaction=.35;this.playerHitDirection=hitDirection(this.player.position,source,this.player.rotation.y);if(!this.car&&!this.heli&&!this.hiding&&this.player.visible){this.spawnBlood(this.player.position,source,amount);this.player.userData.torso.rotation.z=hitReactionAngle(.22,this.playerHitDirection);}const flash=$('damage-flash');flash.classList.add('hit');clearTimeout(this.hitFlashTimer);this.hitFlashTimer=setTimeout(()=>flash.classList.remove('hit'),180);this.updateHud();if(this.health<=0)this.beginPlayerDown(amount,source,true);else if(amount>=35&&!this.car&&!this.heli&&!this.hiding&&!this.fall&&this.jumpY<.1&&!isWater(this.player.position))this.beginPlayerDown(amount,source,false);}
+  damagePlayer(amount,source){if(this.playerDown||!Number.isFinite(amount)||amount<=0)return;this.health=Math.max(0,this.health-amount);this.playerHitReaction=.35;this.playerHitDirection=hitDirection(this.player.position,source,this.player.rotation.y);if(!this.car&&!this.heli&&!this.hiding&&this.player.visible){this.spawnBlood(this.player.position,source,amount);this.player.userData.torso.rotation.z=hitReactionAngle(.22,this.playerHitDirection);}const flash=$('damage-flash');flash.classList.add('hit');clearTimeout(this.hitFlashTimer);this.hitFlashTimer=setTimeout(()=>flash.classList.remove('hit'),180);this.updateHud();if(this.health<=0)this.beginPlayerDown(amount,source,true);else if(amount>=35&&!this.car&&!this.heli&&!this.hiding&&this.player.visible&&!this.fall&&this.jumpY<.1&&!isWater(this.player.position))this.beginPlayerDown(amount,source,false);}
   beginPlayerDown(amount,source,fatal){
     if(this.playerDown)return;
     const down=createPlayerDown(fatal);this.playerDown=down;this.cancelReload();this.updateAmmo();this.clearKeys();show(ui.phone,false);show(ui['weapon-wheel'],false);show(ui.prompt,false);show(ui['robbery-progress'],false);this.robbery=null;this.vaultRobbery=null;this.seatChallenge=null;
@@ -208,16 +208,33 @@ class Game {
     toast(fatal?'Тяжёлое ранение — больница':'Ты сбит с ног');
   }
   clearPlayerDown(){if(this.playerDown?.mesh)this.scene.remove(this.playerDown.mesh);this.playerDown=null;}
-  updatePlayerDown(dt){const down=this.playerDown;if(!down)return;if(down.mesh)this.updateRagdoll(down,dt);this.updateEffects(dt);this.updateCamera(dt);this.drawMap(down.mesh?.position||this.car?.mesh.position||this.heli?.mesh.position||this.player.position);if(stepPlayerDown(down,dt)){if(down.fatal)this.respawn();else this.recoverPlayerDown(down);}}
-  recoverPlayerDown(down){
+  updatePlayerDown(dt,t=0,advanceWorld=false){
+    const down=this.playerDown;if(!down)return;if(advanceWorld)this.advanceWorldDuringDown(dt,t,down);let recovered=false;
+    if(down.recovery){recovered=stepRagdollRecovery(down.ragdoll,down.recovery,dt);drawRagdoll(down.mesh,down.ragdollVisual,down.ragdoll.points);}
+    else if(down.mesh)this.updateRagdoll(down,dt);
+    this.updateEffects(dt);this.updateCamera(dt);this.drawMap(down.mesh?.position||this.car?.mesh.position||this.heli?.mesh.position||this.player.position);
+    if(recovered){this.recoverPlayerDown(down,down.recovery.stand);return;}
+    if(!down.recovery&&stepPlayerDown(down,dt)){
+      if(down.fatal){this.respawn();return;}
+      const hip=down.ragdoll.points.hips,roof=isInside(hip)?0:roofHeight(this.obstacles,hip.x,hip.z),surface=roof<=hip.y+.1?roof:0;
+      if(hip.y>=surface+1.1){this.recoverPlayerDown(down);return;}
+      let stand=this.findRecoveryStand(hip,surface);if(!stand){down.recoveryWait=(down.recoveryWait||0)+Math.max(0,dt);if(down.recoveryWait>=2)stand=this.findRecoveryStand(hip,surface,null,true);}if(stand)down.recovery=createRagdollRecovery(down.ragdoll,stand,down.ragdollVisual.original.rotation.y);
+    }
+  }
+  advanceWorldDuringDown(dt,t,down){
+    if(down.mesh)this.player.position.copy(down.mesh.position);
+    this.trafficClock+=dt;this.policeShotWait=Math.max(0,this.policeShotWait-dt);
+    this.updateTraffic(dt,this.trafficClock);this.updateBuses(dt,this.trafficClock);this.updatePeople(dt,t,this.trafficClock);this.updateDogs(dt);this.updatePolice(dt,t);this.updateServices(dt,t);this.updateVehicleIncidents(dt,t);this.updateEnvironment(dt,t,this.trafficClock);
+  }
+  recoverPlayerDown(down,stand=null){
     const hip=down.ragdoll.points.hips,roof=isInside(hip)?0:roofHeight(this.obstacles,hip.x,hip.z),surface=roof<=hip.y+.1?roof:0,height=Math.max(surface,hip.y-.3);
-    this.clearPlayerDown();this.clearKeys();this.player.position.set(hip.x,height>surface+1?height:surface,hip.z);this.player.visible=true;this.groundY=surface;this.jumpY=0;this.jumpVelocity=0;this.fall=height>surface+1?{y:height,velocity:Math.min(0,(hip.y-hip.py)/.01),deployed:false}:null;this.locomotion=createLocomotion();this.player.scale.set(1,1,1);this.snapCamera();toast('Ты поднялся');
+    this.clearPlayerDown();this.clearKeys();this.player.position.set(stand?.x??hip.x,height>surface+1?height:surface,stand?.z??hip.z);this.player.visible=true;this.groundY=surface;this.jumpY=0;this.jumpVelocity=0;this.fall=height>surface+1?{y:height,velocity:Math.min(0,(hip.y-hip.py)/.01),deployed:false}:null;this.locomotion=createLocomotion();this.player.scale.set(1,1,1);animatePerson(this.player,0,0);this.player.userData.torso.rotation.set(0,0,0);this.snapCamera();toast('Ты поднялся');
   }
   damagePerson(person,amount,source){
     if(!person.alive||!Number.isFinite(amount)||amount<=0)return;
     const accumulatedImpact=recordRecentImpact(person,amount);person.health=(person.health??130)-amount;person.hitReaction=.35;person.hitDirection=hitDirection(person.mesh.position,source,person.mesh.rotation.y);interruptWitnessCall(person);
     this.spawnBlood(person.mesh.position,source,amount);
-    if(person.knockdown)applyRagdollImpulse(person.ragdoll,source,amount);
+    if(person.knockdown){if(person.knockdown.recovery){person.knockdown.recovery=null;person.knockdown.remaining=1.2;}applyRagdollImpulse(person.ragdoll,source,amount);}
     if(person.health<=0){person.alive=false;if(this.police.includes(person)&&!person.carStolen&&person.carMesh?.parent===this.scene){const mesh=person.carMesh;mesh.userData.driver.visible=false;this.cars.push({mesh,angle:person.angle,speed:0,health:person.vehicleHealth??200,police:true,traffic:false,tireDamaged:person.tireDamaged,punctures:person.punctures});person.carMesh=new THREE.Group();person.carMesh.visible=false;person.carStolen=true;person.driving=false;}interruptWitnessCall(person);person.corpseTime=240;person.bodyAge=0;person.bodyBus=roomOf(person.mesh.position)==='bus'?(person.ownerBus||this.busRide):null;if(person.ownerBus&&person.seatIndex!==undefined)person.ownerBus.mesh.userData.passengers[person.seatIndex].visible=false;if(person.knockdown)person.knockdown=null;else{person.ragdoll=createRagdoll(person.mesh.position,source,amount,person.mesh.rotation.y);person.ragdollVisual=makeRagdollVisual(person.mesh);drawRagdoll(person.mesh,person.ragdollVisual,person.ragdoll.points);}this.witnessCrime(person.mesh.position,2);}
     else{if(!person.knockdown&&!person.knockdownCooldown&&accumulatedImpact>=40&&person.mesh.visible&&!isWater(person.mesh.position))this.knockDownPerson(person,amount,source);if(person.fightBack){person.anger=15;person.panic=0;}}
     if(this.police.includes(person)&&this.wanted===0)this.reportCrime(2);
@@ -229,19 +246,24 @@ class Game {
   }
   recoverPerson(person,stand=null){
     const hip=person.ragdoll.points.hips,roof=isInside(hip)?0:roofHeight(this.obstacles,hip.x,hip.z),surface=roof<=hip.y+.1?roof:0;
-    restoreRagdollVisual(person.mesh,person.ragdollVisual);person.mesh.position.set(stand?.x??hip.x,surface,stand?.z??hip.z);person.mesh.userData.torso.rotation.z=0;person.hitReaction=0;person.knockdown=null;person.knockdownCooldown=3;person.recentImpact=0;person.impactWindow=0;person.ragdoll=null;person.ragdollVisual=null;person.locomotion=createLocomotion();
+    restoreRagdollVisual(person.mesh,person.ragdollVisual);person.mesh.position.set(stand?.x??hip.x,surface,stand?.z??hip.z);animatePerson(person.mesh,0,0);person.mesh.userData.torso.rotation.set(0,0,0);person.hitReaction=0;person.knockdown=null;person.knockdownCooldown=3;person.recentImpact=0;person.impactWindow=0;person.ragdoll=null;person.ragdollVisual=null;person.locomotion=createLocomotion();
   }
-  updatePersonKnockdown(person,dt){
-    this.updateRagdoll(person,dt);person.knockdown.remaining=Math.max(0,person.knockdown.remaining-dt);
-    const hip=person.ragdoll.points.hips,roof=isInside(hip)?0:roofHeight(this.obstacles,hip.x,hip.z),surface=roof<=hip.y+.1?roof:0;
-    if(person.knockdown.remaining>0||hip.y>=surface+1.1)return;
-    const offsets=[[0,0]];for(const radius of [.55,1.05,1.6])for(let i=0;i<8;i++)offsets.push([Math.cos(i*Math.PI/4)*radius,Math.sin(i*Math.PI/4)*radius]);
-    const stand=offsets.map(([x,z])=>({x:hip.x+x,y:surface,z:hip.z+z})).find(point=>{
+  findRecoveryStand(hip,surface,person=null,ignoreCrowd=false){
+    const offsets=[[0,0]];for(const radius of [.55,1.05,1.6,2.5])for(let i=0;i<8;i++)offsets.push([Math.cos(i*Math.PI/4)*radius,Math.sin(i*Math.PI/4)*radius]);
+    return offsets.map(([x,z])=>({x:hip.x+x,y:surface,z:hip.z+z})).find(point=>{
       if(roomOf(point)!==roomOf(hip)||this.blockedAtHeight(point.x,point.z,.45,surface)||(surface<1&&distance(point,hip)>.01&&lineBlocked(this.obstacles,hip,point)))return false;
+      if(surface>1&&!isInside(point)){for(let i=1;i<=4;i++){const t=i/4;if(Math.abs(roofHeight(this.obstacles,hip.x+(point.x-hip.x)*t,hip.z+(point.z-hip.z)*t)-surface)>.1)return false;}}
+      if(ignoreCrowd)return true;
       if(!this.car&&!this.heli&&this.player.visible&&Math.abs(this.player.position.y-surface)<2&&distance(this.player.position,point)<.7)return false;
       return ![...this.people,...this.police].some(other=>other!==person&&other.alive&&other.mesh.visible&&Math.abs(other.mesh.position.y-surface)<2&&distance(other.mesh.position,point)<.65);
     });
-    if(stand)this.recoverPerson(person,stand);
+  }
+  updatePersonKnockdown(person,dt){
+    const down=person.knockdown;if(down.recovery){const complete=stepRagdollRecovery(person.ragdoll,down.recovery,dt);drawRagdoll(person.mesh,person.ragdollVisual,person.ragdoll.points);if(complete)this.recoverPerson(person,down.recovery.stand);return;}
+    this.updateRagdoll(person,dt);down.remaining=Math.max(0,down.remaining-dt);
+    const hip=person.ragdoll.points.hips,roof=isInside(hip)?0:roofHeight(this.obstacles,hip.x,hip.z),surface=roof<=hip.y+.1?roof:0;
+    if(down.remaining>0||hip.y>=surface+1.1)return;
+    const stand=this.findRecoveryStand(hip,surface,person);if(stand)down.recovery=createRagdollRecovery(person.ragdoll,stand,person.ragdollVisual.original.rotation.y);
   }
   spawnBlood(position,source,amount){
     if(isWater(position))return;
@@ -291,7 +313,7 @@ class Game {
     }
   }
   update(dt,t){
-    if(this.playerDown){this.updatePlayerDown(dt);return;}if(this.conversation)return;if(this.story.state==='intro'){this.updateStory(dt,t);this.updateEnvironment(dt,t,this.trafficClock);return;}
+    if(this.playerDown){this.updatePlayerDown(dt,t,true);return;}if(this.conversation)return;if(this.story.state==='intro'){this.updateStory(dt,t);this.updateEnvironment(dt,t,this.trafficClock);return;}
     this.trafficClock+=dt;
     this.playerHitReaction=Math.max(0,this.playerHitReaction-dt);this.player.userData.torso.rotation.z=hitReactionAngle(this.playerHitReaction,this.playerHitDirection);
     this.policeShotWait=Math.max(0,this.policeShotWait-dt);
@@ -451,7 +473,7 @@ class Game {
     for(const p of this.people){if(p===this.companion&&this.companionCar)continue;if(!p.alive){p.corpseTime-=dt;p.bodyAge=(p.bodyAge||0)+dt;this.updateRagdoll(p,dt);continue;}decayRecentImpact(p,dt);if(p.knockdown){this.updatePersonKnockdown(p,dt);continue;}p.knockdownCooldown=Math.max(0,(p.knockdownCooldown||0)-dt);if(p.busPassenger&&p.ownerBus!==this.busRide&&p.panic<=0)continue;this.updateHitReaction(p,dt);
       const beforeX=p.mesh.position.x,beforeZ=p.mesh.position.z;try{
       if(p.hitReaction>0)continue;
-      if(!this.car&&!this.heli&&!this.hiding&&Math.abs(p.mesh.position.y-target.y)<3&&this.weapon>0&&distance(p.mesh.position,target)<15&&!lineBlocked(this.obstacles,p.mesh.position,target))p.panic=Math.max(p.panic,5);
+      if(!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&Math.abs(p.mesh.position.y-target.y)<3&&this.weapon>0&&distance(p.mesh.position,target)<15&&!lineBlocked(this.obstacles,p.mesh.position,target))p.panic=Math.max(p.panic,5);
       p.reportCooldown=Math.max(0,p.reportCooldown-dt);if(this.wanted>0)interruptWitnessCall(p);const report=stepWitnessCall(p,dt);if(report){this.reportCrime(report);for(const other of this.people)interruptWitnessCall(other);}
       if(p.panic>0){p.panic-=dt;for(const other of this.people){if(other!==p&&other.alive&&other.mesh.visible&&other.panic<=0&&Math.abs(other.mesh.position.y-p.mesh.position.y)<3&&distance(other.mesh.position,p.mesh.position)<4&&!lineBlocked(this.obstacles,other.mesh.position,p.mesh.position))other.panic=8;}}
       const corpse=this.people.find(q=>!q.alive&&q.mesh.visible&&!p.seenBodies.has(q)&&Math.abs(q.mesh.position.y-p.mesh.position.y)<3&&distance(q.mesh.position,p.mesh.position)<12&&!lineBlocked(this.obstacles,p.mesh.position,q.mesh.position));if(corpse){p.seenBodies.add(corpse);p.panic=20;if(!this.wanted)beginWitnessCall(p,2,rand(2,5));}
@@ -462,7 +484,7 @@ class Game {
       if(p.sunbathing&&p.panic<=0&&!p.anger)continue;if(p.sunbathing){p.sunbathing=false;p.mesh.rotation.z=0;p.mesh.position.y=0;}if(p.leader?.alive&&p.panic<=0&&distance(p.mesh.position,p.leader.mesh.position)>3){const d=p.leader.mesh.position.clone().sub(p.mesh.position);p.angle=Math.atan2(d.x,-d.z);}
       p.timer-=dt;if(p.timer<=0){if(p.sidewalk)p.sidewalk.dir*=-1;else p.angle+=rand(-1.5,1.5);p.timer=rand(6,15);}if(p.sidewalk&&p.panic<=0&&!p.anger){p.angle=p.sidewalk.vertical?(p.sidewalk.dir>0?Math.PI:0):(p.sidewalk.dir>0?Math.PI/2:-Math.PI/2);}if(p.panic>0&&distance(p.mesh.position,target)<25){const d=p.mesh.position.clone().sub(target);p.angle=Math.atan2(d.x,-d.z);}
       let chaseLimit=Infinity;
-      if(p.anger>0){p.anger=Math.max(0,p.anger-dt);p.attackCooldown=Math.max(0,p.attackCooldown-dt);const room=roomOf(p.mesh.position),canEngage=!this.car&&!this.heli&&!this.hiding&&room===roomOf(target)&&Math.abs(p.mesh.position.y-target.y)<2.5;
+      if(p.anger>0){p.anger=Math.max(0,p.anger-dt);p.attackCooldown=Math.max(0,p.attackCooldown-dt);const room=roomOf(p.mesh.position),canEngage=!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&room===roomOf(target)&&Math.abs(p.mesh.position.y-target.y)<2.5;
         if(canEngage){const d=target.clone().sub(p.mesh.position),visible=!lineBlocked(this.obstacles,p.mesh.position,target);if(d.length()<2&&visible&&p.attackCooldown<=0){this.damagePlayer(8,p.mesh.position);p.attackCooldown=1.2;}
           let next=target;if(!visible||p.angerRoute?.length){const changed=!p.angerGoal||distance(p.angerGoal,target)>6;p.angerRetry=Math.max(0,(p.angerRetry||0)-dt);if(changed||(!p.angerRoute?.length&&p.angerRetry===0)){p.angerRoute=findFootRoute(p.mesh.position,target,(x,z)=>roomOf({x,z})!==room||blocked(this.obstacles,x,z,.45)||(room==='outside'&&isWater({x,z})),interiorGrid(room)||undefined);p.angerGoal={x:target.x,z:target.z};p.angerRetry=2;}while(p.angerRoute?.length&&distance(p.mesh.position,p.angerRoute[0])<.25)p.angerRoute.shift();next=p.angerRoute?.[0]||target;}
           const dx=next.x-p.mesh.position.x,dz=next.z-p.mesh.position.z;p.angle=Math.atan2(dx,-dz);chaseLimit=Math.hypot(dx,dz);
@@ -495,7 +517,7 @@ class Game {
         const moved=stepRoadVehicle(s,target,dt,(x,z)=>blocked(this.obstacles,x,z,1.5)||isWater({x,z}),9);s.stalled=moved?0:(s.stalled||0)+dt;
         if(s.stalled>30){if(s.body)s.body.serviceAssigned=false;s.state='done';continue;}
         if(distance(s.mesh.position,target)<9){if(s.state==='leaving')s.state='done';else if(s.type==='medical'&&s.body){if(roomOf(s.body.mesh.position)==='bus'&&!s.body.bodyBus.motion.doorsOpen){s.stalled=0;continue;}s.state='to-body';s.medic.position.copy(s.mesh.position);s.medic.visible=true;}else if(s.type==='medical'&&!s.body){s.state='treating';s.wait=15;s.treatmentTime=0;s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));s.medic.visible=true;toast('Скорая прибыла: подойдите к медику');}else if(s.type==='fire'&&this.cars.some(car=>car.burning&&distance(car.mesh.position,s.mesh.position)<15)){s.state='extinguishing';s.wait=6;s.medic.visible=true;s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));const fire=this.cars.find(car=>car.burning&&distance(car.mesh.position,s.mesh.position)<15);const points=[s.medic.position.clone().add(new THREE.Vector3(0,1.5,0)),fire.mesh.position.clone().add(new THREE.Vector3(0,1,0))];s.spray=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x8ae7ff}));this.scene.add(s.spray);}else{s.state='waiting';s.wait=8;if(s.type==='police'){s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));s.medic.visible=true;toast('Полиция прибыла на вызов');}}}
-      }else if(s.state==='treating'){s.wait-=dt;const patient=this.car?.mesh.position||this.heli?.mesh.position||this.player.position;const available=!this.car&&!this.heli&&!this.hiding&&!isInside(patient)&&distance(patient,s.medic.position)<14;if(available)s.treatmentTime+=dt;else s.treatmentTime=0;if(s.treatmentTime>=5){this.health=Math.min(100,this.health+50);this.updateHud();toast('Медик оказал помощь');s.medic.visible=false;s.state='leaving';}else if(s.wait<=0){s.medic.visible=false;s.state='leaving';}}
+      }else if(s.state==='treating'){s.wait-=dt;const patient=this.car?.mesh.position||this.heli?.mesh.position||this.player.position;const available=!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&!isInside(patient)&&distance(patient,s.medic.position)<14;if(available)s.treatmentTime+=dt;else s.treatmentTime=0;if(s.treatmentTime>=5){this.health=Math.min(100,this.health+50);this.updateHud();toast('Медик оказал помощь');s.medic.visible=false;s.state='leaving';}else if(s.wait<=0){s.medic.visible=false;s.state='leaving';}}
       else if(s.state==='extinguishing'){s.wait-=dt;animatePerson(s.medic,t*4,.2);if(s.wait<=0){for(const car of this.cars)if(car.burning&&distance(car.mesh.position,s.mesh.position)<15){car.burning=false;if(car.health<=0)car.destroyed=true;if(car.flames){car.mesh.remove(car.flames);car.flames=null;}}s.medic.visible=false;if(s.spray){this.scene.remove(s.spray);s.spray.geometry.dispose();s.spray.material.dispose();s.spray=null;}s.state='leaving';}}
       else if(s.state==='waiting'){s.wait-=dt;if(s.wait<=0){s.medic.visible=false;s.state='leaving';}}
       else if(s.state==='to-body'||s.state==='to-car'){
@@ -547,12 +569,12 @@ class Game {
       const d=new THREE.Vector3(walkTarget.x-p.mesh.position.x,0,walkTarget.z-p.mesh.position.z);const len=d.length(),visible=!this.hiding&&officerRoom===targetRoom&&len<45&&Math.abs(target.y-p.mesh.position.y)<3&&!lineBlocked(this.obstacles,p.mesh.position,target);
       p.attackCooldown=Math.max(0,p.attackCooldown-dt);
       const covered=[...this.cars,...this.buses,...this.services,...this.police.filter(c=>c.carMesh.visible).map(c=>({mesh:c.carMesh}))].some(c=>c.mesh.visible&&segmentHitsCircle(p.mesh.position,target,c.mesh.position,c.rental?.6:1.6));
-      if(this.wanted>=3&&visible&&!covered&&len>4&&len<25&&p.attackCooldown<=0&&this.policeShotWait<=0){p.attackCooldown=rand(1.8,3);this.policeShotWait=.8;if(this.car)this.damageVehicle(this.car,this.wanted>=5?16:9,false);else this.damagePlayer(this.wanted>=5?11:6,p.mesh.position);sound.shot('pistol');}
+      if(!this.playerDown&&this.wanted>=3&&visible&&!covered&&len>4&&len<25&&p.attackCooldown<=0&&this.policeShotWait<=0){p.attackCooldown=rand(1.8,3);this.policeShotWait=.8;if(this.car)this.damageVehicle(this.car,this.wanted>=5?16:9,false);else this.damagePlayer(this.wanted>=5?11:6,p.mesh.position);sound.shot('pistol');}
       if(len>2.1){let speed=len>12?6:4;const room=roomOf(p.mesh.position);if(!visible||p.route?.length){const changed=!p.routeGoal||distance(p.routeGoal,walkTarget)>6;p.routeTimer=Math.max(0,(p.routeTimer||0)-dt);if(changed||(!p.route?.length&&p.routeTimer===0)){p.route=findFootRoute(p.mesh.position,walkTarget,(x,z)=>roomOf({x,z})!==room||blocked(this.obstacles,x,z,.6)||(room==='outside'&&isWater({x,z})),interiorGrid(room)||undefined);p.routeGoal={x:walkTarget.x,z:walkTarget.z};p.routeTimer=2;}while(p.route?.length&&distance(p.mesh.position,p.route[0])<.01)p.route.shift();if(p.route?.length){d.set(p.route[0].x-p.mesh.position.x,0,p.route[0].z-p.mesh.position.z);speed=Math.min(speed,d.length()/Math.max(dt,.001));}}this.moveCop(p,d,dt,speed);animatePerson(p.mesh,t*(len>12?11:7),len>12?1:.7);}
       else if(!this.hiding&&officerRoom===targetRoom&&!this.car&&Math.abs(target.y-p.mesh.position.y)<3)closeOfficer=true;
     }
     for(const p of this.police.filter(p=>!p.alive&&p.corpseTime<=0))this.scene.remove(p.mesh,p.carMesh);this.police=this.police.filter(p=>p.alive||p.corpseTime>0);
-    if(closeOfficer){const before=this.arrestTimer;this.arrestTimer+=dt;if(this.arrestTimer>1.5&&before<=1.5){this.cancelReload();this.updateAmmo();toast('Ты оглушён — полиция пытается задержать');}if(this.arrestTimer>=4){this.arrestTimer=0;this.respawn();toast('Задержан полицией');}}else this.arrestTimer=Math.max(0,this.arrestTimer-dt*2);
+    if(closeOfficer&&!this.playerDown){const before=this.arrestTimer;this.arrestTimer+=dt;if(this.arrestTimer>1.5&&before<=1.5){this.cancelReload();this.updateAmmo();toast('Ты оглушён — полиция пытается задержать');}if(this.arrestTimer>=4){this.arrestTimer=0;this.respawn();toast('Задержан полицией');}}else this.arrestTimer=Math.max(0,this.arrestTimer-dt*2);
     if(this.wanted>=5){if(!this.helicopter){this.helicopter=new THREE.Group();box(this.helicopter,0,0,0,3,1.4,6,materials.dark);box(this.helicopter,0,.5,3.8,.4,.4,4,materials.dark);box(this.helicopter,0,1,0,11,.1,.2,materials.dark);this.scene.add(this.helicopter);}this.helicopter.position.lerp(new THREE.Vector3(target.x+8,32,target.z+8),Math.min(1,dt));this.helicopter.children[2].rotation.y+=dt*14;}
     else if(this.helicopter){this.scene.remove(this.helicopter);this.helicopter=null;}
   }

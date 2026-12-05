@@ -48,3 +48,22 @@ export function stepRagdoll(ragdoll,dt,isBlocked=()=>false,floorAt=()=>0){
   }
   return ragdoll;
 }
+
+/** Blend the current articulated pose into an upright pose without changing models mid-motion. */
+export const RAGDOLL_RECOVERY_DURATION = .65;
+export function createRagdollRecovery(ragdoll,stand,yaw=0){
+  const upright=createRagdoll(stand,null,0,yaw).points,start={},target={};
+  for(const [name,point] of Object.entries(ragdoll.points)){
+    start[name]={x:point.x,y:point.y,z:point.z};target[name]={x:upright[name].x,y:upright[name].y,z:upright[name].z};
+  }
+  return {elapsed:0,duration:RAGDOLL_RECOVERY_DURATION,start,target,stand:{...stand}};
+}
+export function stepRagdollRecovery(ragdoll,recovery,dt){
+  recovery.elapsed=Math.min(recovery.duration,recovery.elapsed+(Number.isFinite(dt)?Math.max(0,dt):0));
+  const t=recovery.elapsed/recovery.duration,blend=t*t*(3-2*t);
+  for(const [name,point] of Object.entries(ragdoll.points))for(const axis of ['x','y','z']){
+    point[axis]=recovery.start[name][axis]+(recovery.target[name][axis]-recovery.start[name][axis])*blend;
+    point[`p${axis}`]=point[axis];
+  }
+  return recovery.elapsed>=recovery.duration-1e-9;
+}

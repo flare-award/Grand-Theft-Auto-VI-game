@@ -59,3 +59,12 @@ test('another hit restarts a settled body and pushes away from the source',async
   assert.equal(body.active,false);const before=body.points.hips.x;applyRagdollImpulse(body,{x:before-10,z:body.points.hips.z},60);
   assert.equal(body.active,true);for(let i=0;i<50;i++)stepRagdoll(body,.01);assert.ok(body.points.hips.x>before+.1);
 });
+
+test('recovery smoothly blends fallen joints into a standing pose at the selected position',async()=>{
+  const {createRagdollRecovery,stepRagdollRecovery,RAGDOLL_RECOVERY_DURATION}=await import('../src/ragdoll.js');
+  const body=createRagdoll({x:0,y:0,z:0},{x:-4,z:0},80);for(let i=0;i<400;i++)stepRagdoll(body,.01);
+  const start=body.points.head.y,stand={x:2,y:10,z:3},rise=createRagdollRecovery(body,stand,Math.PI/2);
+  assert.equal(stepRagdollRecovery(body,rise,0),false);assert.equal(body.points.head.y,start);
+  assert.equal(stepRagdollRecovery(body,rise,RAGDOLL_RECOVERY_DURATION/2),false);assert.ok(body.points.head.y>start&&body.points.head.y<11.9);
+  assert.equal(stepRagdollRecovery(body,rise,RAGDOLL_RECOVERY_DURATION/2),true);assert.ok(Math.abs(body.points.head.y-11.9)<1e-9);assert.equal(body.points.hips.x,2);assert.equal(body.points.hips.z,3);assert.equal(body.points.hips.px,body.points.hips.x);
+});
