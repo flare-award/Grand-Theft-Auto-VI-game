@@ -52,3 +52,10 @@ test('joints can fall from an elevated surface when outside its footprint',()=>{
   for(let i=0;i<1300&&body.active;i++)stepRagdoll(body,.01,()=>false,floor);
   assert.ok(body.points.hips.x>0);assert.ok(body.points.hips.y<2);
 });
+
+test('another hit restarts a settled body and pushes away from the source',async()=>{
+  const {applyRagdollImpulse}=await import('../src/ragdoll.js');const body=createRagdoll({x:0,y:0,z:0},{x:0,z:0},0);
+  for(let i=0;i<1200&&body.active;i++)stepRagdoll(body,.01);
+  assert.equal(body.active,false);const before=body.points.hips.x;applyRagdollImpulse(body,{x:before-10,z:body.points.hips.z},60);
+  assert.equal(body.active,true);for(let i=0;i<50;i++)stepRagdoll(body,.01);assert.ok(body.points.hips.x>before+.1);
+});

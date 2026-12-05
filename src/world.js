@@ -53,6 +53,7 @@ export function makePerson(shirt=0xf18b83,pants=0x334b59,skinColor=0xd99b79) {
 export function characterHitZone(person,object){
   const u=person.userData;
   for(let part=object;part&&part!==person;part=part.parent){
+    if(['head','limb','body'].includes(part.userData.hitZone))return part.userData.hitZone;
     if(part===u.head||part===u.hair||part===u.hat||part===u.glasses||part===u.faceDetails||u.eyes.includes(part))return 'head';
     if(u.arms.includes(part)||u.legs.includes(part))return 'limb';
   }
@@ -264,14 +265,19 @@ export function makeScooter() {
   scooter.userData={driver,frontWheels:[],wheels,vehicleKind:'scooter'};return scooter;
 }
 
-/** Simple articulated visual for a dead actor, driven by world-space ragdoll points. */
+/** Articulated visual driven by world-space joints; the original model can be restored. */
 export function makeRagdollVisual(person){
   const u=person.userData, skin=u.head.material, clothing=u.torso.material, pants=u.legs[0].children[0].material, hair=u.hair.material;
-  for(const child of person.children)child.visible=false;
+  const original={scale:person.scale.clone(),rotation:person.rotation.clone(),children:person.children.map(child=>({child,visible:child.visible}))};
+  for(const {child} of original.children)child.visible=false;
   person.rotation.set(0,0,0);person.scale.set(1,1,1);
   const model=new THREE.Group();person.add(model);
-  const part=(material)=>box(model,0,0,0,1,1,1,material);
-  return {torso:part(clothing),head:part(skin),hair:part(hair),leftUpperArm:part(skin),leftLowerArm:part(skin),rightUpperArm:part(skin),rightLowerArm:part(skin),leftUpperLeg:part(pants),leftLowerLeg:part(pants),rightUpperLeg:part(pants),rightLowerLeg:part(pants)};
+  const part=(material,zone)=>{const mesh=box(model,0,0,0,1,1,1,material);mesh.userData.hitZone=zone;return mesh;};
+  return {model,original,torso:part(clothing,'body'),head:part(skin,'head'),hair:part(hair,'head'),leftUpperArm:part(skin,'limb'),leftLowerArm:part(skin,'limb'),rightUpperArm:part(skin,'limb'),rightLowerArm:part(skin,'limb'),leftUpperLeg:part(pants,'limb'),leftLowerLeg:part(pants,'limb'),rightUpperLeg:part(pants,'limb'),rightLowerLeg:part(pants,'limb')};
+}
+export function restoreRagdollVisual(person,visual){
+  person.remove(visual.model);person.scale.copy(visual.original.scale);person.rotation.copy(visual.original.rotation);
+  for(const {child,visible} of visual.original.children)child.visible=visible;
 }
 export function drawRagdoll(person,visual,points){
   const hip=points.hips;person.position.set(hip.x,hip.y,hip.z);const local=p=>new THREE.Vector3(p.x-hip.x,p.y-hip.y,p.z-hip.z);

@@ -57,3 +57,9 @@ test('ragdoll visual keeps world-space joint heights when its root is elevated',
   const person=makePerson(),visual=makeRagdollVisual(person),ragdoll=createRagdoll({x:2,y:20,z:3},null);drawRagdoll(person,visual,ragdoll.points);person.updateMatrixWorld(true);
   const head=new THREE.Vector3();visual.head.getWorldPosition(head);assert.ok(Math.abs(head.y-ragdoll.points.head.y)<1e-9);assert.ok(Math.abs(person.position.y-ragdoll.points.hips.y)<1e-9);
 });
+
+test('ragdoll visuals preserve hit zones and restore the original appearance',async()=>{
+  const {makePerson,applyAppearance,makeRagdollVisual,restoreRagdollVisual,characterHitZone}=await import('../src/world.js');const p=makePerson();applyAppearance(p,{hat:'on',glasses:'off',hairStyle:'bald'});p.scale.setScalar(.9);p.rotation.y=1.2;const count=p.children.length;
+  const v=makeRagdollVisual(p);assert.equal(characterHitZone(p,v.head),'head');assert.equal(characterHitZone(p,v.leftLowerLeg),'limb');assert.equal(characterHitZone(p,v.torso),'body');restoreRagdollVisual(p,v);
+  assert.equal(p.children.length,count);assert.equal(p.scale.x,.9);assert.equal(p.rotation.y,1.2);assert.equal(p.userData.hat.visible,true);assert.equal(p.userData.glasses.visible,false);assert.equal(p.userData.hair.visible,false);assert.equal(p.userData.torso.visible,true);
+});

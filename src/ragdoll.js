@@ -17,6 +17,13 @@ export function createRagdoll(position, source, amount=0, yaw=0){
   const side=(sign,offset,height)=>make(x+right.x*offset*sign,y+height,z+right.z*offset*sign);
   return {points:{hips:make(x,y+.9,z),head:make(x,y+1.9,z),leftElbow:side(-1,.42,1.45),rightElbow:side(1,.42,1.45),leftHand:side(-1,.6,1.12),rightHand:side(1,.6,1.12),leftKnee:side(-1,.18,.48),rightKnee:side(1,.18,.48),leftFoot:side(-1,.18,.1),rightFoot:side(1,.18,.1)},elapsed:0,settledFor:0,accumulator:0,active:true};
 }
+/** A further hit can move a body already on the ground without rebuilding its joints. */
+export function applyRagdollImpulse(ragdoll,source,amount=0){
+  const hip=ragdoll.points.hips,dx=hip.x-(source?.x??hip.x),dz=hip.z-(source?.z??hip.z),length=Math.hypot(dx,dz)||1;
+  const speed=Math.min(4,Math.max(0,Number.isFinite(amount)?amount:0)/25),vx=dx/length*speed,vz=dz/length*speed;
+  for(const point of Object.values(ragdoll.points)){point.px-=vx*RAGDOLL_STEP;point.pz-=vz*RAGDOLL_STEP;}
+  ragdoll.active=true;ragdoll.settledFor=0;ragdoll.elapsed=0;
+}
 /** floorAt returns the height beneath a joint, given its previous world height. */
 export function stepRagdoll(ragdoll,dt,isBlocked=()=>false,floorAt=()=>0){
   if(!ragdoll.active)return ragdoll;
