@@ -33,7 +33,10 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   if (Math.abs(forward) > .02) acceleration -= Math.sign(forward)*brakeForce;
   let nextForward=forward+acceleration*dt;
   if (forward*nextForward<0 && (braking || input.handbrake || !gas)) nextForward=0;
-  nextForward=clamp(nextForward,-config.reverseSpeed,config.topSpeed);
+  // If the vehicle is already above a newly reduced limit (e.g. a puncture),
+  // decelerate instead of abruptly discarding speed in one simulation step.
+  if(nextForward>config.topSpeed)nextForward=Math.max(config.topSpeed,nextForward-2*dt);
+  else if(nextForward< -config.reverseSpeed)nextForward=Math.min(-config.reverseSpeed,nextForward+2*dt);
   const speed=Math.abs(nextForward);
   const maxAngle=.55/(1+speed/18); // physical front wheel angle decreases at speed
   s.wheelAngle=s.steer*maxAngle;
@@ -54,4 +57,39 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   s.vx=nfX*rotatedForward+nrX*lateral;s.vz=nfZ*rotatedForward+nrZ*lateral;
   s.x+=s.vx*dt;s.z+=s.vz*dt;s.speed=rotatedForward;
   return s;
+}
+
+// Different vehicle classes retain the same fixed-step solver but have distinct handling.
+export const VEHICLE_PROFILES = Object.freeze({
+  sedan: { ...vehicleDefaults, label: 'СЕДАН', health: 200 },
+  sport: { ...vehicleDefaults, label: 'СПОРТКАР', health: 170, wheelbase: 2.5, grip: 1.08, engine: 10, topSpeed: 38 },
+  suv: { ...vehicleDefaults, label: 'ВНЕДОРОЖНИК', health: 260, wheelbase: 3.1, grip: .94, engine: 6.4, topSpeed: 27 },
+  scooter: { ...vehicleDefaults, label: 'САМОКАТ', health: 100, wheelbase: 1.25, engine: 3.8, topSpeed: 8.5, reverseSpeed: 2.5 },
+  bus: { ...vehicleDefaults, label: 'АВТОБУС', health: 250, wheelbase: 4.5, grip: .85, engine: 4.5, topSpeed: 20 }
+});
+export const WHEEL_IDS = ['front-left','rear-left','front-right','rear-right'];
+
+/** Punctures are idempotent: repeated hits on one tyre are not additional flat tyres. */
+export function punctureTyre(vehicle, id) {
+  if (!WHEEL_IDS.includes(id)) return false;
+  vehicle.punctures ||= {};
+  if (vehicle.punctures[id]) return false;
+  vehicle.punctures[id] = true;
+  vehicle.tireDamaged = true;
+  return true;
+}
+
+export function damagedHandling(profile, punctures = {}) {
+  const count = WHEEL_IDS.filter(id => punctures[id]).length;
+  const left = Number(!!punctures['front-left']) + Number(!!punctures['rear-left']);
+  const right = Number(!!punctures['front-right']) + Number(!!punctures['rear-right']);
+  return { config: { ...profile, topSpeed: profile.topSpeed * Math.max(.35, 1 - .18 * count) },
+    grip: Math.max(.4, 1 - .15 * count), pull: (right - left) * .12 };
+}
+
+/** Closing speed along the line between cars, not absolute speed over the ground. */
+export function closingSpeed(velocity, otherVelocity, separation) {
+  const length = Math.hypot(separation.x, separation.z);
+  if (length < 1e-6) return Math.hypot(velocity.x - otherVelocity.x, velocity.z - otherVelocity.z);
+  return Math.max(0, -((velocity.x-otherVelocity.x)*separation.x+(velocity.z-otherVelocity.z)*separation.z)/length);
 }

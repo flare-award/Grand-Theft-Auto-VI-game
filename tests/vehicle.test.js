@@ -22,3 +22,26 @@ test('fixed step integration is deterministic across frame grouping',()=>{
   for(let frame=0;frame<100;frame++)run(b,{throttle:1,steer:.5},5);
   assert.deepEqual(a,b);
 });
+
+test('vehicle classes have different acceleration, speed limits and durability',async()=>{
+  const {VEHICLE_PROFILES:p}=await import('../src/vehicle.js');
+  const sport=createVehicleState(),suv=createVehicleState();
+  for(let i=0;i<500;i++){stepVehicle(sport,{throttle:1},VEHICLE_STEP,1,p.sport);stepVehicle(suv,{throttle:1},VEHICLE_STEP,1,p.suv);}
+  assert.ok(sport.speed>suv.speed);assert.ok(p.sport.topSpeed>p.sedan.topSpeed);assert.ok(p.suv.health>p.sedan.health);
+});
+
+test('individual tyres are independent and degrade handling without instantaneous speed loss',async()=>{
+  const {VEHICLE_PROFILES:p,punctureTyre,damagedHandling}=await import('../src/vehicle.js');
+  const vehicle={};assert.equal(punctureTyre(vehicle,'front-left'),true);assert.equal(punctureTyre(vehicle,'front-left'),false);assert.equal(punctureTyre(vehicle,'nonsense'),false);
+  let h=damagedHandling(p.sedan,vehicle.punctures);assert.ok(h.pull<0);assert.ok(h.grip<1&&h.config.topSpeed<p.sedan.topSpeed);
+  const s=createVehicleState();s.vz=-30;s.speed=30;stepVehicle(s,{},VEHICLE_STEP,h.grip,h.config);assert.ok(s.speed>29.9,'puncture must not instantly clamp speed');
+  assert.equal(punctureTyre(vehicle,'front-right'),true);h=damagedHandling(p.sedan,vehicle.punctures);assert.equal(h.pull,0);assert.ok(h.grip<.8);
+});
+
+test('collision severity depends on relative closing speed',async()=>{
+  const {closingSpeed}=await import('../src/vehicle.js');const rear={x:0,z:4};
+  assert.equal(closingSpeed({x:0,z:-20},{x:0,z:-20},rear),0);
+  assert.equal(closingSpeed({x:0,z:-20},{x:0,z:-15},rear),5);
+  assert.equal(closingSpeed({x:0,z:-20},{x:0,z:10},rear),30);
+  assert.equal(closingSpeed({x:10,z:0},{x:0,z:0},rear),0);
+});

@@ -67,7 +67,7 @@ export function animatePerson(person,phase,strength=1){
   person.userData.legs[0].rotation.x=swing;person.userData.legs[1].rotation.x=-swing;
   person.userData.arms[0].rotation.x=-swing*.7;person.userData.arms[1].rotation.x=swing*.7;
 }
-export function makeCar(color=0xf37b9e,police=false){
+export function makeCar(color=0xf37b9e,police=false,kind='sedan'){
   const c=new THREE.Group(),paint=mat(color,{metalness:.35,roughness:.4});
   box(c,0,.65,0,2.65,.65,5.1,paint);box(c,0,1,-1.72,2.55,.16,1.45,paint);box(c,0,1,2,2.55,.16,1.05,paint);
   box(c,0,1.67,.25,2.38,.16,2.65,paint);
@@ -81,10 +81,11 @@ export function makeCar(color=0xf37b9e,police=false){
   box(c,0,.8,-2.6,.9,.32,.06,materials.dark);
   const light=mat(0xffedb1,{emissive:0xffbd72,emissiveIntensity:.7}),tail=mat(0xf04962,{emissive:0xdb204c,emissiveIntensity:.6});
   for(const x of [-.9,.9]){box(c,x,.85,-2.57,.45,.2,.06,light);box(c,x,.85,2.57,.45,.2,.06,tail);}
-  const frontWheels=[];
-  for(const x of [-1.32,1.32])for(const z of [-1.65,1.65]){const pivot=new THREE.Group();pivot.position.set(x,.42,z);const wheel=cylinder(pivot,0,0,0,.42,.42,.3,materials.tire,14);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;const hub=cylinder(pivot,x>0?.17:-.17,0,0,.2,.2,.03,materials.chrome,12);hub.rotation.z=Math.PI/2;c.add(pivot);if(z<0)frontWheels.push(pivot);}
+  const frontWheels=[],wheels={};
+  for(const x of [-1.32,1.32])for(const z of [-1.65,1.65]){const pivot=new THREE.Group();pivot.position.set(x,.42,z);const wheel=cylinder(pivot,0,0,0,.42,.42,.3,materials.tire,14);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;wheel.userData.wheelId=`${z<0?'front':'rear'}-${x<0?'left':'right'}`;const hub=cylinder(pivot,x>0?.17:-.17,0,0,.2,.2,.03,materials.chrome,12);hub.rotation.z=Math.PI/2;hub.userData.isWheel=true;hub.userData.wheelId=wheel.userData.wheelId;wheels[wheel.userData.wheelId]={pivot,wheel,hub};c.add(pivot);if(z<0)frontWheels.push(pivot);}
+  if(kind==='sport'){box(c,0,1.08,2.26,2.45,.12,.3,paint);box(c,0,1.19,2.27,2.5,.1,.4,materials.dark);}else if(kind==='suv'){box(c,0,1.89,.3,2.45,.3,2.6,paint);for(const x of [-.9,.9])box(c,x,2.11,.3,.12,.12,2.5,materials.dark);}
   if(police){box(c,0,1.78,.1,1,.12,.3,materials.dark);box(c,-.25,1.86,.1,.42,.1,.28,mat(0xff496a,{emissive:0xff0033}));box(c,.25,1.86,.1,.42,.1,.28,mat(0x58bbff,{emissive:0x006aff}));}
-  c.userData={frontWheels,driver,passenger};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
+  c.userData={frontWheels,wheels,driver,passenger};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
 }
 function palm(parent,x,z){const p=new THREE.Group();p.position.set(x,0,z);cylinder(p,0,4,0,.27,.45,8,materials.trunk,7);for(let i=0;i<7;i++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.65,5,5),materials.leaves);leaf.position.set(Math.sin(i*Math.PI*2/7)*1.8,8.1,Math.cos(i*Math.PI*2/7)*1.8);leaf.rotation.z=Math.sin(i*Math.PI*2/7)*1.1;leaf.rotation.x=-Math.cos(i*Math.PI*2/7)*1.1;p.add(leaf)}parent.add(p);}
 // Merge static meshes by material so the larger city does not require thousands of draw calls.
