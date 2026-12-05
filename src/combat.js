@@ -27,6 +27,23 @@ export function selectMeleeTarget(origin,forward,actors,range,isBlocked=()=>fals
   return selected;
 }
 
+/** A swing has one contact instant even if a frame crosses it or spans the whole animation. */
+export function createMeleeSwing(kind,yaw,origin){
+  const bat=kind==='bat';
+  return {kind,yaw,origin:{x:origin.x,y:origin.y,z:origin.z},elapsed:0,contact:bat?.22:.14,duration:bat?.5:.36,resolved:false};
+}
+export function stepMeleeSwing(swing,dt){
+  const before=swing.elapsed;swing.elapsed=Math.min(swing.duration,before+Math.max(0,dt));
+  const impact=!swing.resolved&&swing.elapsed>=swing.contact;
+  if(impact)swing.resolved=true;
+  return {impact,finished:swing.elapsed>=swing.duration};
+}
+/** Peak of the wind-up/return pose coincides with the contact instant. */
+export function meleeSwingPose(swing){
+  const t=Math.max(0,Math.min(swing.duration,swing.elapsed));
+  return t<=swing.contact?Math.sin(Math.PI/2*t/swing.contact):Math.cos(Math.PI/2*(t-swing.contact)/(swing.duration-swing.contact));
+}
+
 /** Transfer only available reserve ammunition into a magazine. */
 export function refillMagazine(ammo, capacity) {
   const loaded=Math.max(0,Math.min(Math.max(0,capacity-ammo.clip),Math.max(0,ammo.reserve)));

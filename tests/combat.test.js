@@ -66,3 +66,16 @@ test('a delayed hit can reach a fallen actor below their hip but not one on anot
   assert.equal(projectileStillHitsActor({x:0,y:.12,z:0},actor,true),true);
   assert.equal(projectileStillHitsActor({x:0,y:10,z:0},actor,true),false);
 });
+
+test('melee wind-up reaches one contact and returns even across a large frame',async()=>{
+  const {createMeleeSwing,stepMeleeSwing,meleeSwingPose}=await import('../src/combat.js');
+  for(const kind of ['hands','bat']){
+    const swing=createMeleeSwing(kind,.8,{x:1,y:2,z:3});
+    assert.equal(meleeSwingPose(swing),0);assert.equal(stepMeleeSwing(swing,swing.contact/2).impact,false);
+    assert.ok(meleeSwingPose(swing)>.7&&meleeSwingPose(swing)<.71);
+    assert.equal(stepMeleeSwing(swing,swing.contact/2).impact,true);assert.ok(Math.abs(meleeSwingPose(swing)-1)<1e-10);
+    assert.deepEqual(stepMeleeSwing(swing,100),{impact:false,finished:true});assert.ok(Math.abs(meleeSwingPose(swing))<1e-10);
+    const skipped=createMeleeSwing(kind,0,{x:0,y:0,z:0});assert.deepEqual(stepMeleeSwing(skipped,10),{impact:true,finished:true});
+    assert.deepEqual(stepMeleeSwing(skipped,10),{impact:false,finished:true});
+  }
+});
