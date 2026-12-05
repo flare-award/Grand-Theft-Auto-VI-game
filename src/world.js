@@ -49,6 +49,15 @@ export function makePerson(shirt=0xf18b83,pants=0x334b59,skinColor=0xd99b79) {
   for(const x of [-.17,.17]){const pivot=new THREE.Group();pivot.position.set(x,.86,0);box(pivot,0,-.4,0,.24,.8,.27,pantsMat);shoes.push(box(pivot,0,-.8,-.06,.25,.12,.4,materials.dark));p.add(pivot);legs.push(pivot);}
   p.userData={torso,head,hair,eyes,arms,legs,shoes,glasses,hat};p.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return p;
 }
+/** Resolve a hit on nested character meshes to the corresponding damage zone. */
+export function characterHitZone(person,object){
+  const u=person.userData;
+  for(let part=object;part&&part!==person;part=part.parent){
+    if(part===u.head||part===u.hair||part===u.hat||part===u.glasses||part===u.faceDetails||u.eyes.includes(part))return 'head';
+    if(u.arms.includes(part)||u.legs.includes(part))return 'limb';
+  }
+  return 'body';
+}
 export const appearanceDefaults={top:'f4d4bd',pants:'335064',skin:'d99b79',hair:'202731',eyes:'202731',shoes:'202731',glasses:'off',hat:'off',hairStyle:'short',facialHair:'none',build:'normal'};
 export function applyAppearance(person,appearance={}){
   const a={...appearanceDefaults,...appearance},color=(value,fallback)=>/^[0-9a-f]{6}$/i.test(value)?parseInt(value,16):parseInt(fallback,16),u=person.userData;
@@ -265,7 +274,7 @@ export function makeRagdollVisual(person){
   return {torso:part(clothing),head:part(skin),hair:part(hair),leftUpperArm:part(skin),leftLowerArm:part(skin),rightUpperArm:part(skin),rightLowerArm:part(skin),leftUpperLeg:part(pants),leftLowerLeg:part(pants),rightUpperLeg:part(pants),rightLowerLeg:part(pants)};
 }
 export function drawRagdoll(person,visual,points){
-  const hip=points.hips;person.position.set(hip.x,0,hip.z);const local=p=>new THREE.Vector3(p.x-hip.x,p.y,p.z-hip.z);
+  const hip=points.hips;person.position.set(hip.x,hip.y,hip.z);const local=p=>new THREE.Vector3(p.x-hip.x,p.y-hip.y,p.z-hip.z);
   const up=new THREE.Vector3(0,1,0);
   const limb=(mesh,a,b,width,depth,trim=1)=>{const start=local(a),end=local(b),delta=end.clone().sub(start);mesh.position.copy(start).add(end).multiplyScalar(.5);mesh.scale.set(width,Math.max(.01,delta.length()*trim),depth);mesh.quaternion.setFromUnitVectors(up,delta.normalize());};
   limb(visual.torso,points.hips,points.head,.64,.34,.78);

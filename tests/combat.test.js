@@ -32,3 +32,24 @@ test('reload only transfers the rounds that fit and are available',async()=>{
   const b={clip:11,reserve:20};assert.equal(refillMagazine(b,12),1);assert.deepEqual(b,{clip:12,reserve:19});
   assert.equal(refillMagazine(b,12),0);
 });
+
+test('swept vehicle footprint catches a person on its path, but not above or beside it',async()=>{
+  const {sweptPedestrianImpact}=await import('../src/combat.js');const shape={halfWidth:1,halfLength:2};
+  const a={x:0,y:0,z:0},b={x:0,y:0,z:-12};
+  assert.equal(sweptPedestrianImpact(a,b,0,shape,{x:1.2,y:0,z:-6}),true);
+  assert.equal(sweptPedestrianImpact(a,b,0,shape,{x:2,y:0,z:-6}),false);
+  assert.equal(sweptPedestrianImpact(a,b,0,shape,{x:0,y:20,z:-6}),false);
+  assert.equal(sweptPedestrianImpact({x:0,y:0,z:0},{x:12,y:0,z:0},Math.PI/2,shape,{x:6,y:0,z:1.2}),true);
+  assert.equal(sweptPedestrianImpact(a,a,0,shape,{x:0,y:0,z:-2.3}),true);
+  assert.equal(sweptPedestrianImpact(a,a,0,shape,{x:0,y:0,z:-3}),false);
+});
+
+test('blast and delayed bullet checks account for the target height',async()=>{
+  const {withinBlastRadius,projectileStillHitsActor}=await import('../src/combat.js');
+  const origin={x:0,y:0,z:0};
+  assert.equal(withinBlastRadius(origin,{x:3,y:3,z:0},5),true);
+  assert.equal(withinBlastRadius(origin,{x:0,y:6,z:0},5),false);
+  assert.equal(projectileStillHitsActor({x:0,y:1.6,z:0},origin),true);
+  assert.equal(projectileStillHitsActor({x:0,y:1.6,z:0},{x:0,y:10,z:0}),false);
+  assert.equal(projectileStillHitsActor({x:0,y:1.6,z:0},{x:3,y:0,z:0}),false);
+});

@@ -44,3 +44,16 @@ test('first person weapon models have independent silhouettes and muzzle flashes
   }
   const bat=makeHeldWeapon('bat');assert.equal(bat.userData.flash.visible,false);assert.equal(bat.children.includes(bat.userData.flash),false);
 });
+
+test('nested character accessories, limbs and torso map to the right damage zones',async()=>{
+  const {makePerson,applyAppearance,characterHitZone}=await import('../src/world.js');const person=makePerson();applyAppearance(person,{hat:'on',glasses:'on',hairStyle:'long',facialHair:'beard'});const u=person.userData;
+  for(const object of [u.head,u.hair,u.eyes[0],u.hat.children[0],u.glasses,u.faceParts.nose,u.faceParts.beard,u.faceParts.sideHair[0]])assert.equal(characterHitZone(person,object),'head');
+  for(const object of [u.arms[0].children[0],u.legs[0].children[0],u.shoes[0]])assert.equal(characterHitZone(person,object),'limb');
+  assert.equal(characterHitZone(person,u.torso),'body');
+});
+
+test('ragdoll visual keeps world-space joint heights when its root is elevated',async()=>{
+  const THREE=await import('three');const {makePerson,makeRagdollVisual,drawRagdoll}=await import('../src/world.js');const {createRagdoll}=await import('../src/ragdoll.js');
+  const person=makePerson(),visual=makeRagdollVisual(person),ragdoll=createRagdoll({x:2,y:20,z:3},null);drawRagdoll(person,visual,ragdoll.points);person.updateMatrixWorld(true);
+  const head=new THREE.Vector3();visual.head.getWorldPosition(head);assert.ok(Math.abs(head.y-ragdoll.points.head.y)<1e-9);assert.ok(Math.abs(person.position.y-ragdoll.points.hips.y)<1e-9);
+});

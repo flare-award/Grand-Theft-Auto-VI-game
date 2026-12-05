@@ -17,7 +17,8 @@ export function createRagdoll(position, source, amount=0, yaw=0){
   const side=(sign,offset,height)=>make(x+right.x*offset*sign,y+height,z+right.z*offset*sign);
   return {points:{hips:make(x,y+.9,z),head:make(x,y+1.9,z),leftElbow:side(-1,.42,1.45),rightElbow:side(1,.42,1.45),leftHand:side(-1,.6,1.12),rightHand:side(1,.6,1.12),leftKnee:side(-1,.18,.48),rightKnee:side(1,.18,.48),leftFoot:side(-1,.18,.1),rightFoot:side(1,.18,.1)},elapsed:0,settledFor:0,accumulator:0,active:true};
 }
-export function stepRagdoll(ragdoll,dt,isBlocked=()=>false){
+/** floorAt returns the height beneath a joint, given its previous world height. */
+export function stepRagdoll(ragdoll,dt,isBlocked=()=>false,floorAt=()=>0){
   if(!ragdoll.active)return ragdoll;
   ragdoll.accumulator+=Math.min(Math.max(0,dt),.1);
   while(ragdoll.accumulator+1e-9>=RAGDOLL_STEP){
@@ -26,12 +27,12 @@ export function stepRagdoll(ragdoll,dt,isBlocked=()=>false){
       const ox=p.x,oy=p.y,oz=p.z;
       const nx=p.x+(p.x-p.px)*.985,nz=p.z+(p.z-p.pz)*.985;
       p.y+=(p.y-p.py)*.985-9.81*h*h;
-      if(!isBlocked(nx,nz)){p.x=nx;p.z=nz;}else{p.px=p.x;p.pz=p.z;}
+      if(!isBlocked(nx,nz,p.y)){p.x=nx;p.z=nz;}else{p.px=p.x;p.pz=p.z;}
       p.px=ox;p.py=oy;p.pz=oz;
     }
     for(let iteration=0;iteration<6;iteration++){
       for(const [a,b,target] of LINKS){const p=ragdoll.points[a],q=ragdoll.points[b],dx=q.x-p.x,dy=q.y-p.y,dz=q.z-p.z,len=Math.hypot(dx,dy,dz)||1,correction=(len-target)/len*.5;p.x+=dx*correction;p.y+=dy*correction;p.z+=dz*correction;q.x-=dx*correction;q.y-=dy*correction;q.z-=dz*correction;}
-      for(const p of Object.values(ragdoll.points)){if(isBlocked(p.x,p.z)&&!isBlocked(p.px,p.pz)){p.x=p.px;p.z=p.pz;}if(p.y<.12){p.y=.12;if(p.py<p.y)p.py=p.y;p.px+=(p.x-p.px)*.12;p.pz+=(p.z-p.pz)*.12;}}
+      for(const p of Object.values(ragdoll.points)){if(isBlocked(p.x,p.z,p.y)&&!isBlocked(p.px,p.pz,p.py)){p.x=p.px;p.z=p.pz;}const floor=floorAt(p.x,p.z,p.py)+.12;if(p.y<floor){p.y=floor;if(p.py<p.y)p.py=p.y;p.px+=(p.x-p.px)*.12;p.pz+=(p.z-p.pz)*.12;}}
     }
     ragdoll.elapsed+=h;ragdoll.accumulator-=h;
     const maxSpeed=Math.max(...Object.values(ragdoll.points).map(p=>Math.hypot(p.x-p.px,p.y-p.py,p.z-p.pz)/h));

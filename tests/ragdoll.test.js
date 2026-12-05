@@ -34,3 +34,21 @@ test('ragdoll does not freeze after three seconds while still falling',()=>{
   for(let i=0;i<1200&&body.active;i++)stepRagdoll(body,.01);
   assert.equal(body.active,false);assert.ok(body.points.hips.y<2);
 });
+
+test('joints settle on elevated surfaces and do not snap upwards from underneath',()=>{
+  const floor=(x,z,previousY)=>Math.abs(x)<10&&Math.abs(z)<10&&previousY>=20.1?20:0;
+  const onRoof=createRagdoll({x:0,y:20,z:0},{x:0,z:0},0);
+  for(let i=0;i<1200&&onRoof.active;i++)stepRagdoll(onRoof,.01,()=>false,floor);
+  assert.equal(onRoof.active,false);
+  for(const joint of Object.values(onRoof.points))assert.ok(joint.y>=20.119,`joint below roof: ${joint.y}`);
+  const below=createRagdoll({x:0,y:2,z:0},{x:0,z:0},0);
+  for(let i=0;i<100;i++)stepRagdoll(below,.01,()=>false,floor);
+  assert.ok(below.points.hips.y<3);
+});
+
+test('joints can fall from an elevated surface when outside its footprint',()=>{
+  const floor=(x,z,previousY)=>x<0&&previousY>=10.1?10:0;
+  const body=createRagdoll({x:-.15,y:10,z:0},{x:-10,z:0},160);
+  for(let i=0;i<1300&&body.active;i++)stepRagdoll(body,.01,()=>false,floor);
+  assert.ok(body.points.hips.x>0);assert.ok(body.points.hips.y<2);
+});

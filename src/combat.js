@@ -32,3 +32,27 @@ export function refillMagazine(ammo, capacity) {
   const loaded=Math.max(0,Math.min(Math.max(0,capacity-ammo.clip),Math.max(0,ammo.reserve)));
   ammo.clip+=loaded;ammo.reserve-=loaded;return loaded;
 }
+
+/** Swept, oriented vehicle footprint against a pedestrian's position, over one physics step. */
+export function sweptPedestrianImpact(start, end, yaw, footprint, pedestrian, radius=.4){
+  if(Math.abs((pedestrian.y??0)-(start.y??0))>2.5)return false;
+  const sin=Math.sin(yaw),cos=Math.cos(yaw);
+  const local=vehicle=>{const x=pedestrian.x-vehicle.x,z=pedestrian.z-vehicle.z;return {x:x*cos+z*sin,z:-x*sin+z*cos};};
+  const a=local(start),b=local(end);let enter=0,exit=1;
+  for(const [axis,half] of [['x',footprint.halfWidth+radius],['z',footprint.halfLength+radius]]){
+    const d=b[axis]-a[axis];if(Math.abs(d)<1e-9){if(Math.abs(a[axis])>half)return false;continue;}
+    let t1=(-half-a[axis])/d,t2=(half-a[axis])/d;if(t1>t2)[t1,t2]=[t2,t1];enter=Math.max(enter,t1);exit=Math.min(exit,t2);if(enter>exit)return false;
+  }
+  return true;
+}
+
+/** Radial damage is bounded in three dimensions, not just on the map. */
+export function withinBlastRadius(origin, target, radius){
+  return Math.hypot(target.x-origin.x,(target.y??0)-(origin.y??0),target.z-origin.z)<radius;
+}
+
+/** A delayed projectile cannot hit an actor who moved away from its impact point. */
+export function projectileStillHitsActor(impact,position){
+  const height=impact.y-(position.y??0);
+  return height>=-.3&&height<=2.3&&Math.hypot(impact.x-position.x,impact.z-position.z)<2;
+}
