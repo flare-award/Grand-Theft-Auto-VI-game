@@ -47,3 +47,22 @@ jobs:
         with:
           files: installer/*.exe
           generate_release_notes: true
+  publish-initial-release:
+    # One-time publication of the already prepared v1.0.0 draft after its installer is built.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/323d3d0b-grand-theft-auto-vi-game' && github.event.head_commit.message == 'Publish Neon Coast v1.0.0'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Neon-Coast-Windows-Installer
+          path: installer
+      - name: Attach installer and publish draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload v1.0.0 installer/*.exe --clobber
+          gh release edit v1.0.0 --target "$GITHUB_SHA" --draft=false
