@@ -26,3 +26,9 @@ export function selectMeleeTarget(origin,forward,actors,range,isBlocked=()=>fals
   }
   return selected;
 }
+
+/** Transfer only available reserve ammunition into a magazine. */
+export function refillMagazine(ammo, capacity) {
+  const loaded=Math.max(0,Math.min(Math.max(0,capacity-ammo.clip),Math.max(0,ammo.reserve)));
+  ammo.clip+=loaded;ammo.reserve-=loaded;return loaded;
+}

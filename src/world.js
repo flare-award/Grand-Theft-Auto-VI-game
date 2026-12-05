@@ -82,7 +82,7 @@ export function makeCar(color=0xf37b9e,police=false,kind='sedan'){
     box(c,x*1.23,1.18,front+.22,.32,.18,.32,materials.dark);
   }
   for(const x of [-.58,.58]){box(c,x,1.02,.2,.65,.42,.75,materials.dark);box(c,x,1.25,.55,.65,.7,.18,materials.dark);}
-  const driver=new THREE.Group();box(driver,-.58,1.24,-.05,.4,.4,.3,mat(0x668f9f));box(driver,-.58,1.53,-.05,.25,.25,.24,materials.skin);driver.visible=false;if(sport)driver.position.y=-.16;c.add(driver);
+  const driver=new THREE.Group();const driverBody=box(driver,-.58,1.24,-.05,.4,.4,.3,mat(0x668f9f)),driverHead=box(driver,-.58,1.53,-.05,.25,.25,.24,materials.skin);driverBody.userData.driverZone='body';driverHead.userData.driverZone='head';driver.visible=false;if(sport)driver.position.y=-.16;c.add(driver);
   const passenger=new THREE.Group();box(passenger,.58,1.24,-.05,.4,.4,.3,mat(0xe8c27b));box(passenger,.58,1.53,-.05,.25,.25,.24,materials.skin);passenger.visible=false;if(sport)passenger.position.y=-.16;c.add(passenger);
   box(c,0,.55,-2.59,2.3,.14,.1,materials.chrome);box(c,0,.55,2.59,2.3,.14,.1,materials.chrome);
   box(c,0,.8,-2.6,.9,.32,.06,materials.dark);
@@ -94,6 +94,22 @@ export function makeCar(color=0xf37b9e,police=false,kind='sedan'){
   if(suv){for(const x of [-.9,.9])box(c,x,roof+.16,.3,.12,.12,2.8,materials.dark);box(c,0,1.15,2.48,2.35,.2,.24,paint);}
   if(police){box(c,0,roof+.11,.1,1,.12,.3,materials.dark);box(c,-.25,roof+.19,.1,.42,.1,.28,mat(0xff496a,{emissive:0xff0033}));box(c,.25,roof+.19,.1,.42,.1,.28,mat(0x58bbff,{emissive:0x006aff}));}
   c.userData={frontWheels,wheels,driver,passenger,vehicleKind:kind};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
+}
+/** Compact first-person models: one silhouette per weapon, using the game's own geometry. */
+export function makeHeldWeapon(kind){
+  const model=new THREE.Group(),dark=materials.dark,metal=materials.chrome,wood=mat(0x805a41);
+  if(kind==='bat'){
+    const barrel=cylinder(model,0,.05,0,.07,.11,.95,wood,10);barrel.rotation.z=-.35;box(model,0,-.45,0,.08,.22,.08,dark);
+  }else if(kind==='rocket'){
+    const tube=cylinder(model,0,0,-.2,.12,.12,1.1,mat(0x4d5d50),10);tube.rotation.x=Math.PI/2;box(model,0,-.16,.15,.1,.3,.16,dark);box(model,0,.15,-.5,.13,.08,.15,metal);
+  }else{
+    const long=kind!=='pistol',length=long?.8:.38;
+    box(model,0,0,-.1,.14,.14,length,dark);box(model,0,-.15,.07,.12,.25,.13,dark);
+    box(model,0,.08,-.1,.07,.04,length*.8,metal);
+    if(long){box(model,0,-.05,.43,.13,.12,.35,kind==='shotgun'?wood:dark);box(model,0,-.15,-.1,.13,.24,.15,dark);}
+  }
+  const flash=new THREE.Group();if(kind!=='bat'){for(let i=0;i<3;i++){const ray=box(flash,0,0,0,.06,.06,.4,mat(0xffce6a,{emissive:0xff8c20,emissiveIntensity:1}));ray.rotation.z=i*Math.PI/3;}flash.position.z=kind==='pistol'?-.35:-.68;model.add(flash);}
+  flash.visible=false;model.userData.flash=flash;return model;
 }
 function palm(parent,x,z){const p=new THREE.Group();p.position.set(x,0,z);cylinder(p,0,4,0,.27,.45,8,materials.trunk,7);for(let i=0;i<7;i++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.65,5,5),materials.leaves);leaf.position.set(Math.sin(i*Math.PI*2/7)*1.8,8.1,Math.cos(i*Math.PI*2/7)*1.8);leaf.rotation.z=Math.sin(i*Math.PI*2/7)*1.1;leaf.rotation.x=-Math.cos(i*Math.PI*2/7)*1.1;p.add(leaf)}parent.add(p);}
 // Merge static meshes by material so the larger city does not require thousands of draw calls.

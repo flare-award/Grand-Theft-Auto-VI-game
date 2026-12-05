@@ -25,3 +25,10 @@ test('melee selects the closest visible target in front rather than array order'
   assert.equal(selectMeleeTarget(origin,forward,[near,far],2.5,(_a,b)=>b===near.mesh.position),far);
   assert.equal(selectMeleeTarget(origin,forward,[side,back,above],2.5),null);
 });
+
+test('reload only transfers the rounds that fit and are available',async()=>{
+  const {refillMagazine}=await import('../src/combat.js');
+  const a={clip:5,reserve:7};assert.equal(refillMagazine(a,30),7);assert.deepEqual(a,{clip:12,reserve:0});
+  const b={clip:11,reserve:20};assert.equal(refillMagazine(b,12),1);assert.deepEqual(b,{clip:12,reserve:19});
+  assert.equal(refillMagazine(b,12),0);
+});

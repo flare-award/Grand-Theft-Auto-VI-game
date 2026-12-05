@@ -36,3 +36,11 @@ test('vehicle models have distinct silhouettes, windows and individually address
   }
   assert.deepEqual(Object.keys(makeScooter().userData.wheels).sort(),['front-left','rear-left']);
 });
+
+test('first person weapon models have independent silhouettes and muzzle flashes',async()=>{
+  const {makeHeldWeapon}=await import('../src/world.js');
+  for(const kind of ['pistol','smg','shotgun','rifle','rocket']){
+    const model=makeHeldWeapon(kind);assert.ok(model.children.length>=3);assert.equal(model.userData.flash.visible,false);assert.ok(model.children.includes(model.userData.flash));
+  }
+  const bat=makeHeldWeapon('bat');assert.equal(bat.userData.flash.visible,false);assert.equal(bat.children.includes(bat.userData.flash),false);
+});
