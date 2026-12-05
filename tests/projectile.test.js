@@ -35,3 +35,10 @@ test('third-person sight begins at the muzzle plane and the physical ray converg
   assert.deepEqual(muzzleDirection(origin,origin,direction),direction);
   const inFront=cameraSightSegment({x:0,y:1,z:-2},origin,direction,20);assert.equal(inFront.start.z,-2);
 });
+
+test('projectile frame travel is clamped to remaining range and handles negative time',async()=>{
+  const {projectileTravel}=await import('../src/projectile.js');
+  assert.equal(projectileTravel(50,180,.05),9);assert.equal(projectileTravel(4,180,.05),4);
+  assert.equal(projectileTravel(4,180,-1),0);assert.equal(projectileTravel(-2,180,1),0);
+  assert.equal(projectileTravel(50,0,1),0);
+});

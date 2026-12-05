@@ -72,12 +72,6 @@ export function withinBlastRadius(origin, target, radius){
   return Math.hypot(target.x-origin.x,(target.y??0)-(origin.y??0),target.z-origin.z)<radius;
 }
 
-/** A delayed projectile cannot hit an actor who moved away from its impact point. */
-export function projectileStillHitsActor(impact,position,fallen=false){
-  const height=impact.y-(position.y??0);
-  return height>=(fallen?-1.2:-.3)&&height<=(fallen?1.8:2.3)&&Math.hypot(impact.x-position.x,impact.z-position.z)<2;
-}
-
 /** Group near-simultaneous pellet and burst impacts for knockdown thresholds. */
 export function recordRecentImpact(actor,amount){
   if(!Number.isFinite(amount)||amount<=0)return actor.recentImpact||0;

@@ -30,3 +30,8 @@ export function muzzleDirection(origin,aim,fallback){
   const x=aim.x-origin.x,y=aim.y-origin.y,z=aim.z-origin.z,length=Math.hypot(x,y,z);
   return length>1e-9?{x:x/length,y:y/length,z:z/length}:{x:fallback.x,y:fallback.y,z:fallback.z};
 }
+
+/** Distance travelled this frame, bounded by the remaining weapon range. */
+export function projectileTravel(remaining,speed,dt){
+  return Math.min(Math.max(0,remaining),Math.max(0,speed)*Math.max(0,dt));
+}

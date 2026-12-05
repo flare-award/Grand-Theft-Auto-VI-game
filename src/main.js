@@ -12,10 +12,10 @@ import { findFootRoute, segmentHitsCircle, officerSeesTarget, stepSearchTimer } 
 import { createRagdoll, stepRagdoll, applyRagdollImpulse, createRagdollRecovery, stepRagdollRecovery } from './ragdoll.js';
 import { createPlayerDown, stepPlayerDown } from './player-down.js';
 import { stepRoadVehicle } from './road-navigation.js';
-import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, createMeleeSwing, createHostileSwing, stepMeleeSwing, meleeSwingPose, refillMagazine, sweptPedestrianImpact, withinBlastRadius, projectileStillHitsActor, recordRecentImpact, decayRecentImpact } from './combat.js';
+import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, createMeleeSwing, createHostileSwing, stepMeleeSwing, meleeSwingPose, refillMagazine, sweptPedestrianImpact, withinBlastRadius, recordRecentImpact, decayRecentImpact } from './combat.js';
 import { beginWitnessCall, interruptWitnessCall, stepWitnessCall } from './witness.js';
 import { isGreen, pedestrianMayEnter, PEDESTRIAN_SPEED, signalStopDistance, obstacleGap, stepTrafficSpeed, pedestrianDistance } from './traffic.js';
-import { shotgunSpread, cameraSightSegment, muzzleDirection } from './projectile.js';
+import { shotgunSpread, cameraSightSegment, muzzleDirection, projectileTravel } from './projectile.js';
 import { verticalLook, cameraFov } from './camera-settings.js';
 import { socialAction, saveContacts, readContactSave } from './social.js';
 import { createLocomotion, stepLocomotion } from './locomotion.js';
@@ -286,18 +286,8 @@ class Game {
     }
     const actors=[...this.people,...this.police].filter(p=>p.alive&&p.mesh.visible);
     sound.shot(w.kind);this.witnessCrime(this.player.position,1);
-    const carTargets=[...this.cars,...this.police.filter(p=>p.carMesh.visible).map(p=>({mesh:p.carMesh,police:true,owner:p}))];
-    const roots=new Map();for(const vehicle of carTargets){vehicle.mesh.updateMatrixWorld(true);roots.set(vehicle.mesh,{vehicle});}for(const actor of actors){actor.mesh.updateMatrixWorld(true);roots.set(actor.mesh,{actor});}
-    const findEntityHit=(start,direction,range)=>{
-      const ray=new THREE.Raycaster(start,direction,0,range);
-      for(const hit of ray.intersectObjects([...roots.keys()],true)){
-        let root=hit.object,visible=true;while(root.parent&&root.parent!==this.scene){if(!root.visible)visible=false;root=root.parent;}if(!root.visible||!visible)continue;
-        const entity=roots.get(root);if(!entity)continue;
-        if(entity.vehicle&&hit.object.material===materials.glass)continue;
-        return {...entity,hit};
-      }
-      return null;
-    };
+    const roots=this.projectileRoots();
+    const findEntityHit=(start,direction,range)=>this.findProjectileHit(start,direction,range,roots);
     const cameraDirection=new THREE.Vector3();this.camera.getWorldDirection(cameraDirection);
     const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(this.camera.quaternion);
     const pellets=w.kind==='shotgun'?8:1;
@@ -308,16 +298,43 @@ class Game {
       const sightEntity=findEntityHit(sightStart,sightDirection,sight.length),sightWorld=firstWorldImpact(this.obstacles,sightStart,sightEnd);
       let aim=sightEntity?.hit.point||sightEnd;if(sightWorld&&(!sightEntity||sightWorld.fraction*sight.length<sightEntity.hit.distance))aim=new THREE.Vector3(sightWorld.point.x,sightWorld.point.y,sightWorld.point.z);
       const vector=muzzleDirection(origin,aim,sightDirection),direction=new THREE.Vector3(vector.x,vector.y,vector.z);
-      const impactEntity=findEntityHit(origin,direction,w.range);let target=impactEntity?.actor||null,targetCar=impactEntity?.vehicle||null;
-      let hitWheel=false,hitOccupant=false,hitZone='body',end=impactEntity?.hit.point||origin.clone().addScaledVector(direction,w.range);
-      if(target)hitZone=characterHitZone(target.mesh,impactEntity.hit.object);
-      if(targetCar){const object=impactEntity.hit.object;hitOccupant=!!object.userData.driverZone&&(targetCar.owner?.driving||targetCar.traffic);if(hitOccupant)hitZone=object.userData.driverZone;hitWheel=object.userData.isWheel?(object.userData.wheelId||'front-left'):false;}
-      const impact=firstWorldImpact(this.obstacles,origin,end);
-      if(impact){const length=origin.distanceTo(end),fraction=Math.max(0,impact.fraction-.02/Math.max(length,.02));end=origin.clone().lerp(end,fraction);target=null;targetCar=null;hitWheel=false;hitOccupant=false;}
       const bullet=new THREE.Mesh(new THREE.SphereGeometry(w.kind==='rocket'?.16:.055,8,6),new THREE.MeshBasicMaterial({color:w.kind==='rocket'?0xff813f:0xffe19b}));bullet.position.copy(origin);this.scene.add(bullet);
-      const duration=Math.max(.04,origin.distanceTo(end)/(w.kind==='rocket'?45:180));
-      this.effects.push({mesh:bullet,time:duration,duration,start:origin,end,target,targetCar,hitWheel,hitOccupant,damage:target||hitOccupant?damageAtImpact(w.damage/pellets,hitZone,origin.distanceTo((target||targetCar).mesh.position),w.range):w.damage/pellets,rocket:w.kind==='rocket',projectile:true});
+      const speed=w.kind==='rocket'?45:180,duration=w.range/speed;
+      this.effects.push({mesh:bullet,time:duration,start:origin,direction,speed,remaining:w.range,travelled:0,baseDamage:w.damage/pellets,range:w.range,rocket:w.kind==='rocket',projectile:true});
     }
+  }
+  projectileRoots(){
+    const roots=new Map();
+    for(const vehicle of [...this.cars,...this.police.filter(p=>p.carMesh.visible).map(p=>({mesh:p.carMesh,police:true,owner:p}))])if(vehicle.mesh.visible&&vehicle.mesh.parent===this.scene)roots.set(vehicle.mesh,{vehicle});
+    for(const actor of [...this.people,...this.police])if(actor.alive&&actor.mesh.visible&&actor.mesh.parent===this.scene)roots.set(actor.mesh,{actor});
+    return roots;
+  }
+  findProjectileHit(start,direction,range,roots){
+    // Broad phase: avoid raycasting every mesh in the city for each projectile step.
+    const candidates=[];
+    for(const [mesh,entity] of roots){
+      const x=mesh.position.x-start.x,y=mesh.position.y+1-start.y,z=mesh.position.z-start.z;
+      const projection=THREE.MathUtils.clamp(x*direction.x+y*direction.y+z*direction.z,0,range),radius=entity.vehicle?12:3;
+      if((x-projection*direction.x)**2+(y-projection*direction.y)**2+(z-projection*direction.z)**2<=radius*radius){mesh.updateMatrixWorld(true);candidates.push(mesh);}
+    }
+    // Three.js front-face rays do not report a box when an actor moves onto the current projectile position.
+    for(const root of candidates){
+      const entity=roots.get(root),center=root.position,dx=center.x-start.x,dy=center.y+1-start.y,dz=center.z-start.z,radius=entity.vehicle?12:3;
+      if(dx*dx+dy*dy+dz*dz>radius*radius)continue;
+      let inside=null;root.traverseVisible(part=>{
+        if(inside||!part.isMesh||part.geometry.type!=='BoxGeometry'||(entity.vehicle&&part.material===materials.glass))return;
+        const bounds=part.geometry.boundingBox||(part.geometry.computeBoundingBox(),part.geometry.boundingBox);
+        if(bounds.containsPoint(part.worldToLocal(start.clone())))inside=part;
+      });
+      if(inside)return {...entity,hit:{object:inside,point:start.clone(),distance:0}};
+    }
+    const ray=new THREE.Raycaster(start,direction,0,range);
+    for(const hit of ray.intersectObjects(candidates,true)){
+      let root=hit.object,visible=true;while(root.parent&&root.parent!==this.scene){if(!root.visible)visible=false;root=root.parent;}if(!root.visible||!visible)continue;
+      const entity=roots.get(root);if(!entity)continue;if(entity.vehicle&&hit.object.material===materials.glass)continue;
+      return {...entity,hit};
+    }
+    return null;
   }
   meleeBlocked(a,b,startHeight=1.2,endHeight=1){
     if(roomOf(a)!==roomOf(b))return true;
@@ -370,8 +387,31 @@ class Game {
     else if(event?.complete){this.money+=event.reward;this.finishCutscene();this.refreshStory();this.updateHud();toast(event.finished?'Все 4 миссии пройдены. Новые появятся позже!':`Миссия пройдена: +$${event.reward}`);}
     else if(this.story.state==='active')ui['objective-text'].textContent=`${this.story.goal.text} · ${Math.ceil(this.story.time)} с`;
   }
-  updateEffects(dt){for(const e of this.effects){e.time-=dt;if(e.bloodParticle){e.velocity.y-=9.81*dt;e.mesh.position.addScaledVector(e.velocity,dt);if(e.mesh.position.y<=e.floor)e.time=0;}if(e.projectile){e.mesh.position.lerpVectors(e.start,e.end,1-Math.max(0,e.time)/e.duration);if(e.time<=0&&e.rocket)this.explode(e.end);else if(e.time<=0){if(e.target&&e.target.alive&&e.target.mesh.visible&&projectileStillHitsActor(e.end,e.target.mesh.position,!!e.target.knockdown))this.damagePerson(e.target,e.damage,e.start);if(e.targetCar){let vehicle=e.targetCar;if(vehicle.owner?.carStolen)vehicle=this.cars.find(c=>c.mesh===vehicle.mesh)||null;if(vehicle&&this.vehicleAtImpact(vehicle,e.end)){if(e.hitOccupant)this.damageVehicleDriver(vehicle,e.damage,e.start);else this.damageVehicle(vehicle,e.damage,e.hitWheel);}}}}}for(const e of this.effects.filter(e=>e.time<=0)){this.scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.dispose();}this.effects=this.effects.filter(e=>e.time>0);}
-  vehicleAtImpact(vehicle,point){if(!vehicle.mesh.visible||vehicle.mesh.parent!==this.scene)return false;vehicle.mesh.updateMatrixWorld(true);const local=vehicle.mesh.worldToLocal(point.clone()),profile=VEHICLE_PROFILES[vehicle.kind]||VEHICLE_PROFILES.sedan;return Math.abs(local.x)<=profile.halfWidth+.45&&Math.abs(local.z)<=profile.halfLength+.45&&local.y>=-.6&&local.y<=3.2;}
+  updateEffects(dt){
+    for(const e of this.effects){
+      if(e.projectile){
+        const distance=projectileTravel(e.remaining,e.speed,dt),from=e.mesh.position.clone(),to=from.clone().addScaledVector(e.direction,distance);
+        const entity=distance>0?this.findProjectileHit(from,e.direction,distance,this.projectileRoots()):null;
+        const world=distance>0?firstWorldImpact(this.obstacles,from,to):null;
+        const worldFirst=world&&(!entity||world.fraction*distance<=entity.hit.distance);
+        if(worldFirst||entity){
+          const impactDistance=worldFirst?Math.max(0,world.fraction*distance-.02):entity.hit.distance;
+          e.mesh.position.copy(from).addScaledVector(e.direction,impactDistance);e.travelled+=impactDistance;e.remaining-=impactDistance;e.time=0;
+          if(e.rocket)this.explode(e.mesh.position);
+          else if(!worldFirst&&entity.actor){const zone=characterHitZone(entity.actor.mesh,entity.hit.object);this.damagePerson(entity.actor,damageAtImpact(e.baseDamage,zone,e.travelled,e.range),e.start);}
+          else if(!worldFirst&&entity.vehicle){const vehicle=entity.vehicle,object=entity.hit.object,occupant=!!object.userData.driverZone&&(vehicle.owner?.driving||vehicle.traffic),wheel=object.userData.isWheel?(object.userData.wheelId||'front-left'):false;
+            if(occupant)this.damageVehicleDriver(vehicle,damageAtImpact(e.baseDamage,object.userData.driverZone,e.travelled,e.range),e.start);else this.damageVehicle(vehicle,e.baseDamage,wheel);
+          }
+        }else{
+          e.mesh.position.copy(to);e.remaining=Math.max(0,e.remaining-distance);e.travelled+=distance;e.time=e.remaining/e.speed;
+          if(e.remaining<=1e-8){e.time=0;if(e.rocket)this.explode(e.mesh.position);}
+        }
+      }else{
+        e.time-=dt;if(e.bloodParticle){e.velocity.y-=9.81*dt;e.mesh.position.addScaledVector(e.velocity,dt);if(e.mesh.position.y<=e.floor)e.time=0;}
+      }
+    }
+    for(const e of this.effects.filter(e=>e.time<=0)){this.scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.dispose();}this.effects=this.effects.filter(e=>e.time>0);
+  }
   damageVehicleDriver(vehicle,amount,source){
     const mesh=vehicle.mesh,officer=vehicle.owner;if(!mesh.userData.driver?.visible)return;
     if(officer&&(!officer.alive||!officer.driving||officer.carMesh!==mesh))return;

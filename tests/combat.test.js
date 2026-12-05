@@ -44,27 +44,16 @@ test('swept vehicle footprint catches a person on its path, but not above or bes
   assert.equal(sweptPedestrianImpact(a,a,0,shape,{x:0,y:0,z:-3}),false);
 });
 
-test('blast and delayed bullet checks account for the target height',async()=>{
-  const {withinBlastRadius,projectileStillHitsActor}=await import('../src/combat.js');
-  const origin={x:0,y:0,z:0};
+test('blast distance accounts for target height',async()=>{
+  const {withinBlastRadius}=await import('../src/combat.js');const origin={x:0,y:0,z:0};
   assert.equal(withinBlastRadius(origin,{x:3,y:3,z:0},5),true);
   assert.equal(withinBlastRadius(origin,{x:0,y:6,z:0},5),false);
-  assert.equal(projectileStillHitsActor({x:0,y:1.6,z:0},origin),true);
-  assert.equal(projectileStillHitsActor({x:0,y:1.6,z:0},{x:0,y:10,z:0}),false);
-  assert.equal(projectileStillHitsActor({x:0,y:1.6,z:0},{x:3,y:0,z:0}),false);
 });
 
 test('a close burst accumulates impact, but separated shots do not',async()=>{
   const {recordRecentImpact,decayRecentImpact}=await import('../src/combat.js');const p={};
   assert.equal(recordRecentImpact(p,12),12);decayRecentImpact(p,.1);assert.equal(recordRecentImpact(p,18),30);assert.equal(recordRecentImpact(p,10),40);
   decayRecentImpact(p,.36);assert.equal(recordRecentImpact(p,8),8);decayRecentImpact(p,1);assert.equal(p.recentImpact,0);
-});
-
-test('a delayed hit can reach a fallen actor below their hip but not one on another floor',async()=>{
-  const {projectileStillHitsActor}=await import('../src/combat.js');const actor={x:0,y:.6,z:0};
-  assert.equal(projectileStillHitsActor({x:0,y:.12,z:0},actor),false);
-  assert.equal(projectileStillHitsActor({x:0,y:.12,z:0},actor,true),true);
-  assert.equal(projectileStillHitsActor({x:0,y:10,z:0},actor,true),false);
 });
 
 test('melee wind-up reaches one contact and returns even across a large frame',async()=>{
