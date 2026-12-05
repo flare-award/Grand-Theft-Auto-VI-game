@@ -1,16 +1,25 @@
-import { approach } from './logic.js';
-export const BUS_ROUTES=[
-  [{x:-90,z:-90},{x:90,z:-90},{x:90,z:90},{x:-90,z:90}],
-  [{x:-135,z:-45},{x:45,z:-45},{x:45,z:135},{x:-135,z:135}],
-  [{x:-45,z:-135},{x:135,z:-135},{x:135,z:45},{x:-45,z:45}]
-];
-export function createBusMotion(route){return {x:route[0].x,z:route[0].z,target:1,dwell:20,speed:0,doorsOpen:true,angle:0};}
-export function stepBus(bus,route,dt,hold=false){
+import { stepTrafficSpeed } from './traffic.js';
+// Stops are on straight road segments; corners are waypoints, not 20-second stops.
+function loop(left,right,top,bottom) {
+  const middleX=(left+right)/2+22.5,middleZ=(top+bottom)/2+22.5;
+  return [{x:middleX,z:top,stop:true},{x:right,z:top,stop:false},
+    {x:right,z:middleZ,stop:true},{x:right,z:bottom,stop:false},
+    {x:middleX,z:bottom,stop:true},{x:left,z:bottom,stop:false},
+    {x:left,z:middleZ,stop:true},{x:left,z:top,stop:false}];
+}
+export const BUS_ROUTES=[loop(-90,90,-90,90),loop(-135,45,-45,135),loop(-45,135,-135,45)];
+export function createBusMotion(route){const a=route[0],b=route[1];return {x:a.x,z:a.z,target:1,dwell:20,speed:0,doorsOpen:true,angle:Math.atan2(b.x-a.x,-(b.z-a.z))};}
+export function stepBus(bus,route,dt,hold=false,gap=Infinity){
   if(bus.dwell>0){bus.dwell=Math.max(0,bus.dwell-dt);bus.speed=0;bus.doorsOpen=true;if(bus.dwell===0)bus.doorsOpen=false;return bus;}
   const target=route[bus.target],dx=target.x-bus.x,dz=target.z-bus.z,len=Math.hypot(dx,dz);
-  if(len<.05){bus.x=target.x;bus.z=target.z;bus.target=(bus.target+1)%route.length;bus.dwell=20;bus.speed=0;bus.doorsOpen=true;return bus;}
-  const desired=hold?0:Math.min(9,Math.sqrt(2*4*len));bus.speed=approach(bus.speed,desired,(desired<bus.speed?4:2)*dt);
-  const step=Math.min(len,bus.speed*dt);bus.x+=dx/len*step;bus.z+=dz/len*step;bus.angle=Math.atan2(dx,-dz);bus.doorsOpen=false;return bus;
+  if(len<.05){bus.x=target.x;bus.z=target.z;bus.target=(bus.target+1)%route.length;
+    if(target.stop!==false){bus.dwell=20;bus.speed=0;bus.doorsOpen=true;}else bus.doorsOpen=false;
+    return bus;}
+  const stopAtWaypoint=target.stop!==false?len:Infinity;
+  const cornerLimit=target.stop===false?Math.min(9,Math.sqrt(2*5*len+16)):9;
+  const step=stepTrafficSpeed(bus.speed,hold?0:cornerLimit,dt,Math.min(stopAtWaypoint,gap),2,5);
+  bus.speed=step.speed;const travel=Math.min(len,step.movement);bus.x+=dx/len*travel;bus.z+=dz/len*travel;
+  bus.angle=Math.atan2(dx,-dz);bus.doorsOpen=false;return bus;
 }
 
 // A short timing challenge for asking an occupied passenger to give up a seat.

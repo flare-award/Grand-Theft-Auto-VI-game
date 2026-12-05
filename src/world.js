@@ -113,7 +113,7 @@ export function createWorld(scene){
     obstacles.push({x,z,hw:w/2+1,hd:d/2+1,height:h});palm(s,x-13,z-13);palm(s,x+13,z+13);
   }
   // Crosswalk markings are aligned with the intersection grid.
-  for(let x=-135;x<=135;x+=45)for(let z=-135;z<=135;z+=45){for(let i=-2;i<=2;i++){box(s,x+i*1.6,.09,z+7,1,.02,2.2,materials.line);box(s,x+7,.09,z+i*1.6,2.2,.02,1,materials.line);}}
+  for(let x=-180;x<=180;x+=45)for(let z=-180;z<=180;z+=45){for(let i=-2;i<=2;i++)for(const side of [-1,1]){box(s,x+i*1.6,.09,z+side*9,1,.02,2.2,materials.line);box(s,x+side*9,.09,z+i*1.6,2.2,.02,1,materials.line);}}
   for(let z=-190;z<=190;z+=25)palm(s,209,z);
   // Lamps and simple beach furniture improve landmarks and make the shore readable.
   for(let z=-180;z<=180;z+=45)for(const x of [-90,0,90,180]){box(s,x+8,4,z+8,.18,8,.18,materials.dark);box(s,x+8,8,z+8,1.8,.18,.35,materials.dark);box(s,x+8.7,7.9,z+8,.45,.12,.4,mat(0xffdca8,{emissive:0xffa958,emissiveIntensity:.5}));}
@@ -150,7 +150,7 @@ export function createWorld(scene){
   const moon=new THREE.Mesh(new THREE.SphereGeometry(8,20,12),new THREE.MeshBasicMaterial({color:0xe4ecff,fog:false}));scene.add(moon);
   const clouds=new THREE.Group(),cloudMaterial=new THREE.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.78,depthWrite:false});
   for(let i=0;i<38;i++){const cluster=new THREE.Group();cluster.position.set(rand(-300,300),rand(85,130),rand(-300,300));for(let n=0;n<4;n++){const cloud=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),cloudMaterial);cloud.position.set((n-1.5)*7,rand(-1,2),rand(-3,3));cloud.scale.set(rand(7,12),rand(2,4),rand(5,8));cluster.add(cloud);}clouds.add(cluster);}scene.add(clouds);
-  const signals=[];for(let x=-135;x<=135;x+=45)for(let z=-135;z<=135;z+=45){for(const [dx,dz,axis] of [[8,8,'z'],[-8,-8,'x']]){const pole=new THREE.Group();box(pole,0,2.2,0,.16,4.4,.16,materials.dark);box(pole,0,4.6,0,.55,.9,.3,materials.dark);const lamp=box(pole,0,4.7,-.17,.3,.3,.07,mat(0xff503b,{emissive:0xff1010}));pole.position.set(x+dx,0,z+dz);scene.add(pole);signals.push({lamp,axis});}}
+  const signals=[];for(let x=-180;x<=180;x+=45)for(let z=-180;z<=180;z+=45){for(const [dx,dz,axis] of [[8,8,'z'],[-8,-8,'x']]){const pole=new THREE.Group();box(pole,0,2.2,0,.16,4.4,.16,materials.dark);box(pole,0,4.6,0,.55,.9,.3,materials.dark);const lamp=box(pole,0,4.7,-.17,.3,.3,.07,mat(0xff503b,{emissive:0xff1010}));pole.position.set(x+dx,0,z+dz);scene.add(pole);signals.push({lamp,axis});}}
   const marker=new THREE.Mesh(new THREE.CylinderGeometry(4,4,12,32,1,true),new THREE.MeshBasicMaterial({color:0x74ffe2,transparent:true,opacity:.55,side:THREE.DoubleSide}));scene.add(marker);
   const ring=new THREE.Mesh(new THREE.RingGeometry(3.4,4.2,32),new THREE.MeshBasicMaterial({color:0x95ffeb,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=-5.9;marker.add(ring);
   return { obstacles,marker,clouds,sunDisc:sun,sunGlow,airplane,moon,jewels,vaultJewels,signals,waterMaterial,litWindows:mat(0xd8b479,{emissive:0xffb958,emissiveIntensity:0}) };
