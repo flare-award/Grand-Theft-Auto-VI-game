@@ -45,3 +45,11 @@ test('collision severity depends on relative closing speed',async()=>{
   assert.equal(closingSpeed({x:0,z:-20},{x:0,z:10},rear),30);
   assert.equal(closingSpeed({x:10,z:0},{x:0,z:0},rear),0);
 });
+
+test('acceleration and braking consume the same tyre grip as steering',async()=>{
+  const {lateralGripBudget}=await import('../src/vehicle.js');
+  assert.equal(lateralGripBudget(10,0),10);
+  assert.equal(lateralGripBudget(10,10),0);
+  assert.equal(lateralGripBudget(10,-12),0);
+  assert.ok(Math.abs(lateralGripBudget(10,6)-8)<1e-9);
+});

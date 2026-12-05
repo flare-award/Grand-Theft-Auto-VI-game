@@ -69,23 +69,31 @@ export function animatePerson(person,phase,strength=1){
 }
 export function makeCar(color=0xf37b9e,police=false,kind='sedan'){
   const c=new THREE.Group(),paint=mat(color,{metalness:.35,roughness:.4});
+  const sport=kind==='sport',suv=kind==='suv',roof=sport?1.52:suv?2.08:1.67;
+  const front=sport?-.78:-1.02,back=suv?1.76:sport?1.35:1.52;
+  const glassBottom=1.05,glassHeight=roof-glassBottom-.08,glassY=glassBottom+glassHeight/2;
   box(c,0,.65,0,2.65,.65,5.1,paint);box(c,0,1,-1.72,2.55,.16,1.45,paint);box(c,0,1,2,2.55,.16,1.05,paint);
-  box(c,0,1.67,.25,2.38,.16,2.65,paint);
-  for(const x of [-1.1,1.1])for(const z of [-1.02,1.52])box(c,x,1.32,z,.14,.65,.16,paint);
-  box(c,0,1.31,-1.05,2.05,.55,.06,materials.glass);box(c,0,1.31,1.56,2.05,.5,.06,materials.glass);
-  box(c,-1.12,1.32,.25,.05,.5,2.4,materials.glass);box(c,1.12,1.32,.25,.05,.5,2.4,materials.glass);
+  box(c,0,roof,(front+back)/2,2.38,.16,back-front,paint);
+  for(const x of [-1.1,1.1])for(const z of [front,back])box(c,x,glassY,z,.14,glassHeight,.16,paint);
+  box(c,0,glassY,front,2.05,glassHeight,.06,materials.glass);box(c,0,glassY,back,2.05,glassHeight,.06,materials.glass);
+  for(const x of [-1.12,1.12]){
+    box(c,x,glassY,(front+back)/2,.05,glassHeight,back-front-.1,materials.glass);
+    box(c,x*1.19,.76,.35,.06,.07,2.5,materials.chrome);box(c,x*1.19,.97,.7,.1,.08,.32,materials.dark);
+    box(c,x*1.23,1.18,front+.22,.32,.18,.32,materials.dark);
+  }
   for(const x of [-.58,.58]){box(c,x,1.02,.2,.65,.42,.75,materials.dark);box(c,x,1.25,.55,.65,.7,.18,materials.dark);}
-  const driver=new THREE.Group();box(driver,-.58,1.24,-.05,.4,.4,.3,mat(0x668f9f));box(driver,-.58,1.53,-.05,.25,.25,.24,materials.skin);driver.visible=false;c.add(driver);
-  const passenger=new THREE.Group();box(passenger,.58,1.24,-.05,.4,.4,.3,mat(0xe8c27b));box(passenger,.58,1.53,-.05,.25,.25,.24,materials.skin);passenger.visible=false;c.add(passenger);
+  const driver=new THREE.Group();box(driver,-.58,1.24,-.05,.4,.4,.3,mat(0x668f9f));box(driver,-.58,1.53,-.05,.25,.25,.24,materials.skin);driver.visible=false;if(sport)driver.position.y=-.16;c.add(driver);
+  const passenger=new THREE.Group();box(passenger,.58,1.24,-.05,.4,.4,.3,mat(0xe8c27b));box(passenger,.58,1.53,-.05,.25,.25,.24,materials.skin);passenger.visible=false;if(sport)passenger.position.y=-.16;c.add(passenger);
   box(c,0,.55,-2.59,2.3,.14,.1,materials.chrome);box(c,0,.55,2.59,2.3,.14,.1,materials.chrome);
   box(c,0,.8,-2.6,.9,.32,.06,materials.dark);
   const light=mat(0xffedb1,{emissive:0xffbd72,emissiveIntensity:.7}),tail=mat(0xf04962,{emissive:0xdb204c,emissiveIntensity:.6});
   for(const x of [-.9,.9]){box(c,x,.85,-2.57,.45,.2,.06,light);box(c,x,.85,2.57,.45,.2,.06,tail);}
   const frontWheels=[],wheels={};
   for(const x of [-1.32,1.32])for(const z of [-1.65,1.65]){const pivot=new THREE.Group();pivot.position.set(x,.42,z);const wheel=cylinder(pivot,0,0,0,.42,.42,.3,materials.tire,14);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;wheel.userData.wheelId=`${z<0?'front':'rear'}-${x<0?'left':'right'}`;const hub=cylinder(pivot,x>0?.17:-.17,0,0,.2,.2,.03,materials.chrome,12);hub.rotation.z=Math.PI/2;hub.userData.isWheel=true;hub.userData.wheelId=wheel.userData.wheelId;wheels[wheel.userData.wheelId]={pivot,wheel,hub};c.add(pivot);if(z<0)frontWheels.push(pivot);}
-  if(kind==='sport'){box(c,0,1.08,2.26,2.45,.12,.3,paint);box(c,0,1.19,2.27,2.5,.1,.4,materials.dark);}else if(kind==='suv'){box(c,0,1.89,.3,2.45,.3,2.6,paint);for(const x of [-.9,.9])box(c,x,2.11,.3,.12,.12,2.5,materials.dark);}
-  if(police){box(c,0,1.78,.1,1,.12,.3,materials.dark);box(c,-.25,1.86,.1,.42,.1,.28,mat(0xff496a,{emissive:0xff0033}));box(c,.25,1.86,.1,.42,.1,.28,mat(0x58bbff,{emissive:0x006aff}));}
-  c.userData={frontWheels,wheels,driver,passenger};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
+  if(sport){box(c,0,1.12,2.27,2.5,.12,.45,materials.dark);for(const x of [-.95,.95])box(c,x,1.07,2.25,.1,.2,.25,paint);}
+  if(suv){for(const x of [-.9,.9])box(c,x,roof+.16,.3,.12,.12,2.8,materials.dark);box(c,0,1.15,2.48,2.35,.2,.24,paint);}
+  if(police){box(c,0,roof+.11,.1,1,.12,.3,materials.dark);box(c,-.25,roof+.19,.1,.42,.1,.28,mat(0xff496a,{emissive:0xff0033}));box(c,.25,roof+.19,.1,.42,.1,.28,mat(0x58bbff,{emissive:0x006aff}));}
+  c.userData={frontWheels,wheels,driver,passenger,vehicleKind:kind};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
 }
 function palm(parent,x,z){const p=new THREE.Group();p.position.set(x,0,z);cylinder(p,0,4,0,.27,.45,8,materials.trunk,7);for(let i=0;i<7;i++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.65,5,5),materials.leaves);leaf.position.set(Math.sin(i*Math.PI*2/7)*1.8,8.1,Math.cos(i*Math.PI*2/7)*1.8);leaf.rotation.z=Math.sin(i*Math.PI*2/7)*1.1;leaf.rotation.x=-Math.cos(i*Math.PI*2/7)*1.1;p.add(leaf)}parent.add(p);}
 // Merge static meshes by material so the larger city does not require thousands of draw calls.
@@ -212,11 +220,11 @@ export function makeBus(){
   const b=new THREE.Group(),paint=mat(0xe6d9cb,{metalness:.2,roughness:.55});box(b,0,1,0,3,1.5,8,paint);box(b,0,3.1,0,3,.2,8,paint);
   for(const x of [-1.42,1.42]){for(const z of [-3.6,-1,1,3.6])box(b,x,2,z,.14,2,.15,paint);box(b,x,2,0,.08,1.6,7,materials.glass);}
   box(b,0,2,-4,2.7,1.6,.08,materials.glass);box(b,0,2,4,2.7,1.6,.08,materials.glass);
-  for(const x of [-1.4,1.4])for(const z of [-2.7,2.7]){const wheel=cylinder(b,x,.5,z,.5,.5,.4,materials.tire,12);wheel.rotation.z=Math.PI/2;}
+  const wheels={};for(const x of [-1.4,1.4])for(const z of [-2.7,2.7]){const pivot=new THREE.Group();pivot.position.set(x,.5,z);const wheel=cylinder(pivot,0,0,0,.5,.5,.4,materials.tire,12);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;wheel.userData.wheelId=`${z<0?'front':'rear'}-${x<0?'left':'right'}`;wheels[wheel.userData.wheelId]={pivot,wheel,radius:.5};b.add(pivot);}
   const driver=new THREE.Group();box(driver,-.7,1.8,-2.8,.5,.8,.3,mat(0x517d87));box(driver,-.7,2.4,-2.8,.3,.3,.3,materials.skin);b.add(driver);
   const doors=new THREE.Group();doors.position.set(1.5,0,1.9);for(const z of [-.5,.5]){box(doors,0,1.55,z,.08,2.25,.9,mat(0x60737b));box(doors,.05,1.85,z,.04,1.2,.72,materials.glass);}b.add(doors);
   const passengers=[];for(const [x,z,color] of [[-.8,-.3,0xf18b83],[.8,.4,0x7cb5b0],[-.8,2.5,0xe9c989]]){const p=new THREE.Group();box(p,x,1.6,z,.5,.65,.35,mat(color));box(p,x,2.1,z,.27,.3,.27,materials.skin);b.add(p);passengers.push(p);}
-  b.userData={driver,doors,passengers,frontWheels:[]};return b;
+  b.userData={driver,doors,passengers,frontWheels:[wheels['front-left'].pivot,wheels['front-right'].pivot],wheels,vehicleKind:'bus'};return b;
 }
 
 export const SCOOTER_RENTAL = { x: -30, z: 9 };
@@ -226,9 +234,9 @@ export function makeScooter() {
   box(scooter,0,.35,0,.45,.18,1.5,paint);
   box(scooter,0,.9,-.58,.1,1.1,.1,materials.dark);
   box(scooter,0,1.45,-.58,.8,.08,.1,paint);
-  for(const z of [-.65,.65]){const wheel=cylinder(scooter,0,.22,z,.22,.22,.14,materials.tire,12);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;}
+  const wheels={};for(const z of [-.65,.65]){const pivot=new THREE.Group();pivot.position.set(0,.22,z);const wheel=cylinder(pivot,0,0,0,.22,.22,.14,materials.tire,12);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;wheel.userData.wheelId=z<0?'front-left':'rear-left';wheels[wheel.userData.wheelId]={pivot,wheel,radius:.22};scooter.add(pivot);}
   const driver=makePerson(0x62bbaa);driver.scale.setScalar(.7);driver.position.set(0,.42,.25);driver.visible=false;scooter.add(driver);
-  scooter.userData={driver,frontWheels:[]};return scooter;
+  scooter.userData={driver,frontWheels:[],wheels,vehicleKind:'scooter'};return scooter;
 }
 
 /** Simple articulated visual for a dead actor, driven by world-space ragdoll points. */

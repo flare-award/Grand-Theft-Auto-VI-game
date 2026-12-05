@@ -1,12 +1,16 @@
 import { approach, clamp } from './logic.js';
 
 export const VEHICLE_STEP = 0.01;
-export const vehicleDefaults = { wheelbase: 2.8, grip: 1.0, engine: 7.5, brake: 10, topSpeed: 32, reverseSpeed: 10 };
+export const vehicleDefaults = { wheelbase: 2.8, grip: 1.0, engine: 7.5, brake: 10, topSpeed: 32, reverseSpeed: 10, halfWidth: 1.35, halfLength: 2.55 };
 
 /** A low-speed bicycle model with world-space velocity, limited tire forces and smoothed controls.
  * Units are metres, seconds and radians. Step only with a fixed timestep.
  * Axis convention: yaw zero points towards negative Z; positive steering turns right.
  */
+/** Longitudinal and lateral tyre forces share a finite friction circle. */
+export function lateralGripBudget(maxGrip, longitudinalForce) {
+  return Math.sqrt(Math.max(0,maxGrip*maxGrip-Math.min(maxGrip,Math.abs(longitudinalForce))**2));
+}
 export function createVehicleState(x = 0, z = 0, yaw = 0) {
   return { x, z, vx: 0, vz: 0, yaw, yawRate: 0, speed: 0, steer: 0, throttle: 0, brake: 0, gear: 1, wheelAngle: 0 };
 }
@@ -28,9 +32,11 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   const limit = s.gear > 0 ? config.topSpeed : config.reverseSpeed;
   const engine = Math.min(maxGrip, config.engine*s.throttle*Math.max(.15,1-Math.abs(forward)/limit));
   const drag = .18 + .007*forward*forward;
-  let acceleration = s.gear*engine - (Math.abs(forward)>.02 ? Math.sign(forward)*drag : 0);
   const brakeForce = Math.min(config.brake*s.brake + (input.handbrake ? 5 : 0), maxGrip);
-  if (Math.abs(forward) > .02) acceleration -= Math.sign(forward)*brakeForce;
+  const signedBrake=Math.abs(forward)>.02?Math.sign(forward)*brakeForce:0;
+  const longitudinal=clamp(s.gear*engine-signedBrake,-maxGrip,maxGrip);
+  const acceleration=longitudinal-(Math.abs(forward)>.02?Math.sign(forward)*drag:0);
+  const sideGrip=lateralGripBudget(maxGrip,longitudinal);
   let nextForward=forward+acceleration*dt;
   if (forward*nextForward<0 && (braking || input.handbrake || !gas)) nextForward=0;
   // If the vehicle is already above a newly reduced limit (e.g. a puncture),
@@ -41,7 +47,7 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   const maxAngle=.55/(1+speed/18); // physical front wheel angle decreases at speed
   s.wheelAngle=s.steer*maxAngle;
   const requestedYaw=nextForward/config.wheelbase*Math.tan(s.wheelAngle);
-  const lateralLimit=maxGrip/Math.max(speed,1);
+  const lateralLimit=sideGrip/Math.max(speed,1);
   const brakeSteerFactor=1-.3*s.brake;
   const targetYaw=clamp(requestedYaw,-lateralLimit,lateralLimit)*brakeSteerFactor;
   s.yawRate=approach(s.yawRate,targetYaw,(input.handbrake?1.5:3.8)*dt);
@@ -52,7 +58,7 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   // A lower-grip surface cannot instantly align velocity with the chassis.
   const rotatedForward=nextForward*Math.cos(rotation)+lateral*Math.sin(rotation);
   lateral=-nextForward*Math.sin(rotation)+lateral*Math.cos(rotation);
-  lateral=approach(lateral,0,maxGrip*(input.handbrake?.35:1)*dt);
+  lateral=approach(lateral,0,sideGrip*(input.handbrake?.35:1)*dt);
   const nfX=Math.sin(s.yaw),nfZ=-Math.cos(s.yaw),nrX=Math.cos(s.yaw),nrZ=Math.sin(s.yaw);
   s.vx=nfX*rotatedForward+nrX*lateral;s.vz=nfZ*rotatedForward+nrZ*lateral;
   s.x+=s.vx*dt;s.z+=s.vz*dt;s.speed=rotatedForward;
@@ -64,8 +70,8 @@ export const VEHICLE_PROFILES = Object.freeze({
   sedan: { ...vehicleDefaults, label: 'СЕДАН', health: 200 },
   sport: { ...vehicleDefaults, label: 'СПОРТКАР', health: 170, wheelbase: 2.5, grip: 1.08, engine: 10, topSpeed: 38 },
   suv: { ...vehicleDefaults, label: 'ВНЕДОРОЖНИК', health: 260, wheelbase: 3.1, grip: .94, engine: 6.4, topSpeed: 27 },
-  scooter: { ...vehicleDefaults, label: 'САМОКАТ', health: 100, wheelbase: 1.25, engine: 3.8, topSpeed: 8.5, reverseSpeed: 2.5 },
-  bus: { ...vehicleDefaults, label: 'АВТОБУС', health: 250, wheelbase: 4.5, grip: .85, engine: 4.5, topSpeed: 20 }
+  scooter: { ...vehicleDefaults, label: 'САМОКАТ', health: 100, wheelbase: 1.25, engine: 3.8, topSpeed: 8.5, reverseSpeed: 2.5, halfWidth: .4, halfLength: .85 },
+  bus: { ...vehicleDefaults, label: 'АВТОБУС', health: 250, wheelbase: 4.5, grip: .85, engine: 4.5, topSpeed: 20, halfWidth: 1.55, halfLength: 4 }
 });
 export const WHEEL_IDS = ['front-left','rear-left','front-right','rear-right'];
 
@@ -84,7 +90,7 @@ export function damagedHandling(profile, punctures = {}) {
   const left = Number(!!punctures['front-left']) + Number(!!punctures['rear-left']);
   const right = Number(!!punctures['front-right']) + Number(!!punctures['rear-right']);
   return { config: { ...profile, topSpeed: profile.topSpeed * Math.max(.35, 1 - .18 * count) },
-    grip: Math.max(.4, 1 - .15 * count), pull: (right - left) * .12 };
+    grip: Math.max(.4, 1 - .15 * count), pull: profile.label==='САМОКАТ'?0:(right - left) * .12 };
 }
 
 /** Closing speed along the line between cars, not absolute speed over the ground. */

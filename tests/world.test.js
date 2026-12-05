@@ -23,3 +23,16 @@ test('interior visibility accounts for counters and gallery partitions',()=>{
   assert.equal(lineBlocked([],{x:800,z:40},{x:807,z:-30}),true);
   assert.equal(lineBlocked([{x:5.2,z:0,hw:.05,hd:2}],{x:0,z:0},{x:12,z:0}),true);
 });
+
+test('vehicle models have distinct silhouettes, windows and individually addressable wheels',async()=>{
+  const THREE=await import('three');const {makeCar,makeBus,makeScooter,materials}=await import('../src/world.js');
+  const sport=makeCar(0xabcdef,false,'sport'),sedan=makeCar(0xabcdef,false,'sedan'),suv=makeCar(0xabcdef,false,'suv');
+  const height=model=>new THREE.Box3().setFromObject(model).max.y;
+  assert.ok(height(sport)<height(sedan)&&height(sedan)<height(suv));
+  assert.equal(materials.glass.transparent,true);assert.ok(materials.glass.opacity<1);
+  for(const model of [sport,sedan,suv,makeBus()]){
+    assert.equal(Object.keys(model.userData.wheels).length,4);
+    for(const [id,w] of Object.entries(model.userData.wheels)){assert.equal(w.wheel.userData.isWheel,true);assert.equal(w.wheel.userData.wheelId,id);}
+  }
+  assert.deepEqual(Object.keys(makeScooter().userData.wheels).sort(),['front-left','rear-left']);
+});
