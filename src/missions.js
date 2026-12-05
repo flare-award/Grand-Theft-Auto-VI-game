@@ -1,4 +1,5 @@
 import { distance } from './logic.js';
+import { CINEMATIC_DURATION } from './cutscenes.js';
 export const MISSION_START = { x: 0, z: -45 };
 export const MISSIONS = [
   { title:'ПЕРВАЯ ПОЕЗДКА', subtitle:'Город просыпается. Пора узнать его улицы.', limit:180, reward:800,
@@ -17,7 +18,7 @@ export class MissionManager {
   start(loot){if(this.state!=='idle'||!this.mission)return false;this.state='intro';this.stage=0;this.elapsed=0;this.skip=0;this.time=this.mission.limit;this.initialLoot=loot;return true;}
   cancel(){if(this.state==='idle')return false;this.state='idle';this.stage=0;this.skip=0;return true;}
   update(dt,skip,context){
-    if(this.state==='intro'){this.elapsed+=dt;this.skip=skip?Math.min(5,this.skip+dt):0;if(this.skip>=5||this.elapsed>=9){this.state='active';return 'started';}return null;}
+    if(this.state==='intro'){this.elapsed+=dt;this.skip=skip?Math.min(5,this.skip+dt):0;if(this.skip>=5||this.elapsed>=CINEMATIC_DURATION){this.state='active';return 'started';}return null;}
     if(this.state!=='active')return null;
     this.time=Math.max(0,this.time-dt);if(this.time===0){this.cancel();return 'failed';}
     const goal=this.goal,near=distance(context.position,goal.point)<9;let done=false;

@@ -10,6 +10,12 @@ export function roofHeight(obstacles, x, z) {
   return roof;
 }
 
+/** Prevent a helicopter descending through a roof without snapping up from below it. */
+export function helicopterLandingHeight(obstacles,x,z,previousY,nextY){
+  const roof=roofHeight(obstacles,x,z);
+  return roof>0&&previousY>=roof-.02&&nextY<roof?roof:Math.max(0,nextY);
+}
+
 /** Advance a falling player in metres/seconds. A canopy slows, but does not instantly stop, a fall. */
 export function stepFall(fall, dt, surface) {
   const previousY = fall.y;

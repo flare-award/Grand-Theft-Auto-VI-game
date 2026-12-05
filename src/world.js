@@ -49,13 +49,18 @@ export function makePerson(shirt=0xf18b83,pants=0x334b59,skinColor=0xd99b79) {
   for(const x of [-.17,.17]){const pivot=new THREE.Group();pivot.position.set(x,.86,0);box(pivot,0,-.4,0,.24,.8,.27,pantsMat);shoes.push(box(pivot,0,-.8,-.06,.25,.12,.4,materials.dark));p.add(pivot);legs.push(pivot);}
   p.userData={torso,head,hair,eyes,arms,legs,shoes,glasses,hat};p.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return p;
 }
-export const appearanceDefaults={top:'f4d4bd',pants:'335064',skin:'d99b79',hair:'202731',eyes:'202731',shoes:'202731',glasses:'off',hat:'off'};
+export const appearanceDefaults={top:'f4d4bd',pants:'335064',skin:'d99b79',hair:'202731',eyes:'202731',shoes:'202731',glasses:'off',hat:'off',hairStyle:'short',facialHair:'none',build:'normal'};
 export function applyAppearance(person,appearance={}){
   const a={...appearanceDefaults,...appearance},color=(value,fallback)=>/^[0-9a-f]{6}$/i.test(value)?parseInt(value,16):parseInt(fallback,16),u=person.userData;
   u.torso.material=mat(color(a.top,appearanceDefaults.top));u.head.material=mat(color(a.skin,appearanceDefaults.skin));u.hair.material=mat(color(a.hair,appearanceDefaults.hair));
   for(const arm of u.arms)arm.children[0].material=mat(color(a.skin,appearanceDefaults.skin));for(const leg of u.legs)leg.children[0].material=mat(color(a.pants,appearanceDefaults.pants));
   for(const eye of u.eyes)eye.material=mat(color(a.eyes,appearanceDefaults.eyes));for(const shoe of u.shoes)shoe.material=mat(color(a.shoes,appearanceDefaults.shoes));
   u.glasses.visible=a.glasses==='on';u.hat.visible=a.hat==='on';
+  if(!u.faceDetails){const details=new THREE.Group(),nose=box(details,0,1.79,-.192,.085,.10,.065,materials.skin),beard=box(details,0,1.69,-.181,.28,.14,.035,materials.dark);const sideHair=[];for(const x of [-.205,.205])sideHair.push(box(details,x,1.77,.015,.07,.48,.36,materials.dark));sideHair.push(box(details,0,1.74,.19,.39,.53,.07,materials.dark));person.add(details);u.faceDetails=details;u.faceParts={nose,beard,sideHair};}
+  const face=u.faceParts;face.nose.material=mat(color(a.skin,appearanceDefaults.skin));face.beard.material=mat(color(a.hair,appearanceDefaults.hair));face.beard.visible=a.facialHair==='beard'||a.facialHair==='stubble';face.beard.scale.y=a.facialHair==='stubble'?.065:.14;
+  for(const strand of face.sideHair){strand.material=mat(color(a.hair,appearanceDefaults.hair));strand.visible=a.hairStyle==='long';}
+  u.hair.visible=a.hairStyle!=='bald';u.hair.scale.set(.4,a.hairStyle==='long'?.18:.11,.36);u.hair.position.y=a.hairStyle==='long'?2.1:2.07;
+  const width=a.build==='slim'?.82:a.build==='broad'?1.2:1;u.torso.scale.x=.64*width;u.arms.forEach((arm,i)=>arm.position.x=(i===0?-.43:.43)*width);u.legs.forEach((leg,i)=>leg.position.x=(i===0?-.17:.17)*width);
 }
 export function animatePerson(person,phase,strength=1){
   const swing=Math.sin(phase)*.55*strength;

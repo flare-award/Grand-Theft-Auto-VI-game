@@ -16,3 +16,12 @@
 .editor-panel{display:grid;grid-template-columns:1fr 320px;width:min(900px,94vw);max-height:92vh;overflow:auto;background:#171722;border:1px solid #ffffff25}.editor-options{padding:35px}.editor-options h2{font:700 52px Oswald;margin:20px 0}.editor-options h2 span{color:#ff7da8}.editor-options p{font-size:12px;color:#bbb}.appearance-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:24px 0}.appearance-options label{font-size:10px;letter-spacing:1px;color:#cfcdd4}.appearance-options select{display:block;width:100%;background:#292b38;color:white;border:1px solid #ffffff26;margin-top:5px;padding:8px}.editor-preview{display:grid;place-items:center;background:radial-gradient(circle at 50% 50%,#434355,#20222d 60%)}.editor-preview canvas{cursor:grab}@media(max-width:700px){.editor-panel{grid-template-columns:1fr}.editor-preview{order:-1}.editor-preview canvas{height:220px;width:168px}.appearance-options{grid-template-columns:1fr 1fr}}
 
 .robbery-progress.seat div{background:linear-gradient(to right,#ffffff33 0%,#ffffff33 36%,#66dc9b 36%,#66dc9b 64%,#ffffff33 64%,#ffffff33 100%)}
+
+/* Mission cinematics: temporary HUD suppression and brief fades between shots. */
+#hud.cinematic-hide{visibility:hidden}.cinema-fade{position:absolute;inset:0;background:#080a0e;opacity:0}.cinema-bar.top{display:flex;align-items:center;padding:0 5%;font:700 14px Oswald,sans-serif;letter-spacing:3px;color:#ffd46d}.cinema-bar #subtitle{max-width:65%;text-align:center;line-height:1.35}@media(max-width:700px){.cinema-bar #subtitle{font-size:12px;max-width:62%}.cinema-bar #skip-hint{right:8px;bottom:5px;font-size:8px}.cinema-bar #skip-hint div{width:90px}}
+
+.appearance-options input[type=color]{display:block;width:100%;height:30px;margin-top:5px;padding:2px;border:1px solid #ffffff26;background:#292b38;cursor:pointer}
+
+.settings-grid .check-setting{display:flex;align-items:center;justify-content:space-between;gap:12px}.settings-grid .check-setting input{display:inline-block;width:20px;height:20px;margin:0;flex:0 0 auto}
+
+.editor-options{padding:26px 35px}.appearance-options{gap:8px 12px;margin:18px 0}.appearance-options label{display:grid;grid-template-columns:minmax(0,1fr) 42px;gap:4px;align-items:end}.appearance-options label span{grid-column:1/-1}.appearance-options label select{grid-column:1/-1;margin:0;min-width:0}.appearance-options label.has-color select{grid-column:1}.appearance-options label input[type=color]{grid-column:2;width:42px;height:35px;margin:0}
