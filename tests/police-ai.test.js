@@ -21,3 +21,27 @@ test('interior route finds a path through the gallery zig-zag',async()=>{
   assert.ok(path.some(p=>p.z>19&&p.z<22&&p.x>800));
   assert.ok(path.some(p=>p.z>-1&&p.z<2&&p.x<800));
 });
+
+test('search timer needs three uninterrupted minutes out of sight', async()=>{
+  const {stepSearchTimer}=await import('../src/police-ai.js');
+  assert.equal(stepSearchTimer(180,179,false),1);
+  assert.equal(stepSearchTimer(1,1,true),180, 'sighting at expiration prevents escape');
+  assert.equal(stepSearchTimer(1,1,false),0);
+  assert.equal(stepSearchTimer(10,-1,false),10);
+});
+
+test('both driving and foot officers observe only visible nearby suspects', async()=>{
+  const {officerSeesTarget}=await import('../src/police-ai.js');
+  const roomOf=p=>p.x>=100?'inside':'outside';
+  const wall=(a,b)=>a.z<0&&b.z>0;
+  const opt={roomOf,lineBlocked:wall};
+  const cop={alive:true,driving:true,carMesh:{position:{x:0,y:0,z:-2}},mesh:{position:{x:80,y:0,z:0}}};
+  assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},opt),true);
+  assert.equal(officerSeesTarget(cop,{x:5,y:0,z:2},opt),false, 'wall blocks sight');
+  assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},{...opt,hidden:true}),false);
+  assert.equal(officerSeesTarget(cop,{x:110,y:0,z:-2},opt),false);
+  assert.equal(officerSeesTarget(cop,{x:5,y:10,z:-2},opt),false);
+  cop.driving=false;assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},opt),false);
+  cop.mesh.position={x:6,y:0,z:-2};assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},opt),true);
+  cop.alive=false;assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},opt),false);
+});

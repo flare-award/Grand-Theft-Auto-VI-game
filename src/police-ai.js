@@ -30,3 +30,17 @@ export function findFootRoute(start,end,isBlocked,options={}) {
   }
   return [];
 }
+
+/** A patrol sees a suspect only in the same space, within range and without a wall in between. */
+export function officerSeesTarget(officer, target, { hidden = false, roomOf, lineBlocked, range = 45 } = {}) {
+  if (hidden || !officer.alive) return false;
+  const position = officer.driving ? officer.carMesh.position : officer.mesh.position;
+  if (roomOf(position) !== roomOf(target) || Math.abs((position.y || 0) - (target.y || 0)) >= 3) return false;
+  return Math.hypot(position.x - target.x, position.z - target.z) < range && !lineBlocked(position, target);
+}
+
+/** The three-minute escape period starts over whenever a patrol sees the suspect. */
+export function stepSearchTimer(remaining, dt, observed) {
+  if (observed) return 180;
+  return Math.max(0, remaining - Math.max(0, dt));
+}
