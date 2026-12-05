@@ -1,0 +1,25 @@
+name: Publish initial 1.1 beta
+on:
+  push:
+    branches: ['arena/323d3d0b-grand-theft-auto-vi-game']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: startsWith(github.event.head_commit.message, 'Publish 1.1 beta installer')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Neon-Coast-Windows-Installer
+          path: installer
+          run-id: 47499000546
+          github-token: ${{ github.token }}
+      - name: Attach tested build and publish beta draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release upload v1.1.0-beta.1 installer/*.exe --clobber
+          gh release edit v1.1.0-beta.1 --draft=false --prerelease
