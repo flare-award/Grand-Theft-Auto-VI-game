@@ -70,6 +70,7 @@ export function makeCar(color=0xf37b9e,police=false){
   box(c,-1.12,1.32,.25,.05,.5,2.4,materials.glass);box(c,1.12,1.32,.25,.05,.5,2.4,materials.glass);
   for(const x of [-.58,.58]){box(c,x,1.02,.2,.65,.42,.75,materials.dark);box(c,x,1.25,.55,.65,.7,.18,materials.dark);}
   const driver=new THREE.Group();box(driver,-.58,1.24,-.05,.4,.4,.3,mat(0x668f9f));box(driver,-.58,1.53,-.05,.25,.25,.24,materials.skin);driver.visible=false;c.add(driver);
+  const passenger=new THREE.Group();box(passenger,.58,1.24,-.05,.4,.4,.3,mat(0xe8c27b));box(passenger,.58,1.53,-.05,.25,.25,.24,materials.skin);passenger.visible=false;c.add(passenger);
   box(c,0,.55,-2.59,2.3,.14,.1,materials.chrome);box(c,0,.55,2.59,2.3,.14,.1,materials.chrome);
   box(c,0,.8,-2.6,.9,.32,.06,materials.dark);
   const light=mat(0xffedb1,{emissive:0xffbd72,emissiveIntensity:.7}),tail=mat(0xf04962,{emissive:0xdb204c,emissiveIntensity:.6});
@@ -77,7 +78,7 @@ export function makeCar(color=0xf37b9e,police=false){
   const frontWheels=[];
   for(const x of [-1.32,1.32])for(const z of [-1.65,1.65]){const pivot=new THREE.Group();pivot.position.set(x,.42,z);const wheel=cylinder(pivot,0,0,0,.42,.42,.3,materials.tire,14);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;const hub=cylinder(pivot,x>0?.17:-.17,0,0,.2,.2,.03,materials.chrome,12);hub.rotation.z=Math.PI/2;c.add(pivot);if(z<0)frontWheels.push(pivot);}
   if(police){box(c,0,1.78,.1,1,.12,.3,materials.dark);box(c,-.25,1.86,.1,.42,.1,.28,mat(0xff496a,{emissive:0xff0033}));box(c,.25,1.86,.1,.42,.1,.28,mat(0x58bbff,{emissive:0x006aff}));}
-  c.userData={frontWheels,driver};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
+  c.userData={frontWheels,driver,passenger};c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});return c;
 }
 function palm(parent,x,z){const p=new THREE.Group();p.position.set(x,0,z);cylinder(p,0,4,0,.27,.45,8,materials.trunk,7);for(let i=0;i<7;i++){const leaf=new THREE.Mesh(new THREE.ConeGeometry(.65,5,5),materials.leaves);leaf.position.set(Math.sin(i*Math.PI*2/7)*1.8,8.1,Math.cos(i*Math.PI*2/7)*1.8);leaf.rotation.z=Math.sin(i*Math.PI*2/7)*1.1;leaf.rotation.x=-Math.cos(i*Math.PI*2/7)*1.1;p.add(leaf)}parent.add(p);}
 // Merge static meshes by material so the larger city does not require thousands of draw calls.
