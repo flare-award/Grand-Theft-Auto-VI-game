@@ -49,7 +49,7 @@ jobs:
           generate_release_notes: true
   publish-initial-release:
     # One-time publication of the already prepared v1.0.0 draft after its installer is built.
-    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/323d3d0b-grand-theft-auto-vi-game' && github.event.head_commit.message == 'Publish Neon Coast v1.0.0'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/arena/323d3d0b-grand-theft-auto-vi-game' && startsWith(github.event.head_commit.message, 'Publish Neon Coast v1.0.0')
     needs: windows
     runs-on: ubuntu-latest
     permissions:
