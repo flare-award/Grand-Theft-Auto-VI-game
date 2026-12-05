@@ -17,6 +17,7 @@ import { isGreen, pedestrianMayEnter, PEDESTRIAN_SPEED, signalStopDistance, obst
 import { shotgunSpread } from './projectile.js';
 import { verticalLook, cameraFov } from './camera-settings.js';
 import { socialAction, saveContacts, readContactSave } from './social.js';
+import { createLocomotion, stepLocomotion } from './locomotion.js';
 import { VEHICLE_STEP, VEHICLE_PROFILES, createVehicleState, stepVehicle, punctureTyre, damagedHandling } from './vehicle.js';
 import { vehicleFootprint, obstacleFootprint, footprintContact, collisionResponse } from './vehicle-collision.js';
 import { createWorld, makePerson, applyAppearance, appearanceDefaults, animatePerson, makeRagdollVisual, drawRagdoll, makeCar, makeEmergencyVehicle, makeBus, makeScooter, makeHelicopter, HELIPAD, SCOOTER_RENTAL, box, mat, materials, blocked, lineBlocked, firstWorldImpact, isInside, isWater, roomOf, interiorPortal, interiorGrid, STORE_DOOR, INSIDE_EXIT, JEWELS, VAULT_DOOR, VAULT_EXIT, VAULT_LOOT, EXTRA_ROOMS } from './world.js';
@@ -126,7 +127,7 @@ class Game {
     this.closeConversation(false);
     for(const entity of [...this.cars,...this.people,...this.police,...this.dogs,...this.services,...this.buses]){if(entity.mesh)this.scene.remove(entity.mesh);if(entity.carMesh)this.scene.remove(entity.carMesh);if(entity.medic)this.scene.remove(entity.medic);if(entity.spray){this.scene.remove(entity.spray);entity.spray.geometry.dispose();entity.spray.material.dispose();}}for(const e of this.effects){this.scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.dispose();}if(this.helicopter)this.scene.remove(this.helicopter);this.helicopter=null;if(this.playerHelicopter)this.scene.remove(this.playerHelicopter.mesh);this.playerHelicopter=null;
     this.cars=[];this.people=[];this.police=[];this.effects=[];this.dogs=[];this.services=[];this.buses=[];this.busRide=null;this.busFare=null;this.seatChallenge=null;this.seated=false;this.companion=null;this.companionFollowing=false;this.companionCar=null;this.clubGuests=[];this.clubGuest=null;this.clearKeys();this.player.position.set(3,0,8);this.player.visible=true;this.player.scale.set(1,1,1);this.player.rotation.y=0;this.player.userData.head.visible=true;this.player.userData.hair.visible=settings.appearance.hairStyle!=='bald';if(this.player.userData.faceDetails)this.player.userData.faceDetails.visible=true;
-    this.yaw=0;this.pitch=-.12;this.lastLook=0;this.car=null;this.heli=null;this.health=100;this.stamina=100;this.money=0;this.wanted=0;this.crimeTimer=0;this.lastPoliceSighting=null;this.mission=0;this.fall=null;this.groundY=0;this.hiding=false;this.policeShotWait=0;this.parachute.visible=false;this.weapon=0;this.jumpY=0;this.jumpVelocity=0;this.crouched=false;this.firstPerson=false;this.shotCooldown=0;this.policeTimer=0;this.dispatchDelay=0;this.robbery=null;this.storeLoot=2500;this.alarm=0;this.waypoint=null;this.mapZoom=1;this.lastFootstep=0;this.trafficClock=0;this.dayTime=.28;this.arrestTimer=0;this.story=new MissionManager();this.finishCutscene();this.refreshStory();this.reloading=0;this.reloadIndex=null;this.ammo=weapons.map(w=>w.clip?{clip:w.clip,reserve:w.reserve}:null);this.jewels.forEach(j=>j.visible=true);this.vaultJewels.forEach(j=>j.visible=true);this.vaultCollected=[false,false,false];this.vaultRobbery=null;
+    this.yaw=0;this.pitch=-.12;this.lastLook=0;this.locomotion=createLocomotion();this.car=null;this.heli=null;this.health=100;this.stamina=100;this.money=0;this.wanted=0;this.crimeTimer=0;this.lastPoliceSighting=null;this.mission=0;this.fall=null;this.groundY=0;this.hiding=false;this.policeShotWait=0;this.parachute.visible=false;this.weapon=0;this.jumpY=0;this.jumpVelocity=0;this.crouched=false;this.firstPerson=false;this.shotCooldown=0;this.policeTimer=0;this.dispatchDelay=0;this.robbery=null;this.storeLoot=2500;this.alarm=0;this.waypoint=null;this.mapZoom=1;this.lastFootstep=0;this.trafficClock=0;this.dayTime=.28;this.arrestTimer=0;this.story=new MissionManager();this.finishCutscene();this.refreshStory();this.reloading=0;this.reloadIndex=null;this.ammo=weapons.map(w=>w.clip?{clip:w.clip,reserve:w.reserve}:null);this.jewels.forEach(j=>j.visible=true);this.vaultJewels.forEach(j=>j.visible=true);this.vaultCollected=[false,false,false];this.vaultRobbery=null;
     const helicopterMesh=makeHelicopter();helicopterMesh.position.set(HELIPAD.x,0,HELIPAD.z);this.scene.add(helicopterMesh);this.playerHelicopter={mesh:helicopterMesh,angle:0,speed:0,verticalSpeed:0};
     const scooter=makeScooter();scooter.position.set(SCOOTER_RENTAL.x,0,SCOOTER_RENTAL.z);this.scene.add(scooter);this.cars.push({mesh:scooter,angle:0,speed:0,health:100,kind:'scooter',traffic:false,rental:true,paid:false});
     for(const [x,z,a,c,kind] of [[7,0,0,0xfa759f,'sedan'],[-5,-40,Math.PI,0x5ce0cf,'sport'],[50,5,Math.PI/2,0xffc761,'suv'],[-85,4,0,0xa4b6e8,'sedan'],[4,90,0,0xe6e2d9,'sport'],[135,-40,0,0xf18075,'suv']])this.addCar(x,z,a,c,false,kind);
@@ -258,7 +259,7 @@ class Game {
     this.updateEffects(dt);
     this.updatePrompt();this.updateCamera(dt);this.drawMap(target.position);
   }
-  finishCutscene(){show($('cinematic'),false);show($('skip-hint'),false);ui.hud.classList.remove('cinematic-hide');$('cinema-fade').style.opacity='0';this.keys.Space=false;if(this.player)animatePerson(this.player,0,0);}
+  finishCutscene(){show($('cinematic'),false);show($('skip-hint'),false);ui.hud.classList.remove('cinematic-hide');$('cinema-fade').style.opacity='0';this.keys.Space=false;if(this.player){animatePerson(this.player,0,0);this.player.userData.torso.rotation.x=0;}}
   refreshStory(){const active=this.story.state==='active';document.querySelector('.objective').classList.toggle('active',active);this.storySprite.visible=this.story.state==='idle'&&!!this.story.mission;if(active){$('objective-title').textContent=this.story.mission.title;ui['objective-text'].textContent=`${this.story.goal.text} · ${Math.ceil(this.story.time)} с`;this.marker.position.set(this.story.goal.point.x,6,this.story.goal.point.z);this.marker.material.color.set(0xffd35c);}else if(this.marker){this.marker.material.color.set(0x74ffe2);this.setMarker();}}
   updateStory(dt,t){
     if(this.story.state==='idle')return;
@@ -335,16 +336,18 @@ class Game {
   blockedAtHeight(x,z,r,y){if(isInside({x,z}))return blocked(this.obstacles,x,z,r);return blocked(this.obstacles.filter(o=>(o.height??8)+.85>y+.1),x,z,r);}
   updatePlayer(dt,t){
     const forward=(this.down('forward')?1:0)-(this.down('back')?1:0),side=(this.down('right')?1:0)-(this.down('left')?1:0),moving=!!(forward||side),water=isWater(this.player.position);
-    if(moving)this.seated=false;const sprint=moving&&this.down('sprint')&&this.stamina>1&&!this.crouched&&!water&&!this.fall;this.stamina=staminaStep(this.stamina,sprint,dt);this.updateHud();
+    const beforeX=this.player.position.x,beforeZ=this.player.position.z;
+    if(moving)this.seated=false;const sprint=moving&&this.down('sprint')&&this.stamina>1&&!this.crouched&&!water&&!this.fall;
     if(moving){const v=new THREE.Vector3(Math.sin(this.yaw)*forward+Math.cos(this.yaw)*side,0,-Math.cos(this.yaw)*forward+Math.sin(this.yaw)*side).normalize(),speed=this.fall?(this.fall.deployed?6:3):water?3:this.crouched?2.4:sprint?9:5;
       const nx=this.player.position.x+v.x*speed*dt,nz=this.player.position.z+v.z*speed*dt;
       const crowd=(x,z)=>this.people.some(p=>p.alive&&p.mesh.visible&&distance(p.mesh.position,{x,z})<.65)||this.police.some(p=>p.alive&&p.mesh.visible&&distance(p.mesh.position,{x,z})<.7);
       if(!this.blockedAtHeight(nx,this.player.position.z,.45,this.player.position.y)&&((this.player.position.y>3)||!crowd(nx,this.player.position.z)))this.player.position.x=nx;
       if(!this.blockedAtHeight(this.player.position.x,nz,.45,this.player.position.y)&&((this.player.position.y>3)||!crowd(this.player.position.x,nz)))this.player.position.z=nz;
-      this.player.rotation.y=Math.atan2(-v.x,-v.z);const pace=sprint?12:8,step=Math.sin(t*pace)*.45;
-      animatePerson(this.player,t*pace,sprint?1.1:.75);
-      if(t-this.lastFootstep>(sprint?.3:.48)&&!water){sound.footstep();this.lastFootstep=t;}
-    }else{for(const part of [...this.player.userData.legs,...this.player.userData.arms])part.rotation.x=0;}
+      this.player.rotation.y=Math.atan2(-v.x,-v.z);
+    }
+    const actualSpeed=dt>0?Math.hypot(this.player.position.x-beforeX,this.player.position.z-beforeZ)/dt:0;
+    this.stamina=staminaStep(this.stamina,sprint&&actualSpeed>.1,dt);this.updateHud();if(actualSpeed>.1&&!water&&t-this.lastFootstep>(sprint?.3:.48)){sound.footstep();this.lastFootstep=t;}
+    const pose=stepLocomotion(this.locomotion,{speed:actualSpeed,crouched:this.crouched,airborne:!!this.fall||this.jumpY>.1,water,direction:forward},dt);const u=this.player.userData;u.legs[0].rotation.x=pose.leftLeg;u.legs[1].rotation.x=pose.rightLeg;u.arms[0].rotation.x=pose.leftArm;u.arms[1].rotation.x=pose.rightArm;u.torso.rotation.x=pose.lean;
     const p=this.player.position,roof=isInside(p)?0:roofHeight(this.obstacles,p.x,p.z),surface=roof<=p.y+.1?roof:0;
     if(!this.fall&&this.groundY>surface+.5){this.fall={y:this.groundY+this.jumpY,velocity:this.jumpVelocity,deployed:false};this.jumpY=0;this.jumpVelocity=0;}
     if(this.fall){const result=stepFall(this.fall,dt,surface);p.y=this.fall.y;if(result.landed){this.groundY=surface;this.fall=null;this.parachute.visible=false;if(result.impact>12&&!water){this.damagePlayer(Math.min(100,(result.impact-12)*4));toast('Жёсткое приземление');}else toast(surface>0?'Приземление на крышу':'Приземление');}}
