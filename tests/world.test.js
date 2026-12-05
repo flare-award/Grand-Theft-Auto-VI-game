@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { blocked, lineBlocked, isInside, isWater } from '../src/world.js';
+
+test('building and world boundaries block movement', () => {
+  const obstacles=[{x:20,z:20,hw:5,hd:5}];
+  assert.equal(blocked(obstacles,20,20),true);
+  assert.equal(blocked(obstacles,0,0),false);
+  assert.equal(blocked(obstacles,-220,0),true);
+  assert.equal(blocked(obstacles,700,0),false);
+});
+test('witnesses cannot see through buildings or between interior and street', () => {
+  const wall=[{x:10,z:0,hw:2,hd:5}];
+  assert.equal(lineBlocked(wall,{x:0,z:0},{x:20,z:0}),true);
+  assert.equal(lineBlocked(wall,{x:0,z:10},{x:20,z:10}),false);
+  assert.equal(lineBlocked(wall,{x:0,z:0},{x:700,z:0}),true);
+  assert.equal(isInside({x:700}),true); assert.equal(isWater({x:260}),true);
+});

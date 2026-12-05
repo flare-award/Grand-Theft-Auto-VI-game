@@ -1,11 +1,11 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('node:path');
 
 function createWindow() {
   const window = new BrowserWindow({
     width: 1440, height: 900, minWidth: 800, minHeight: 600,
     backgroundColor: '#10101b', title: 'Neon Coast', autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') }
   });
   window.loadFile(path.join(__dirname, '../dist/index.html'));
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -13,6 +13,7 @@ function createWindow() {
     return { action: 'deny' };
   });
 }
+ipcMain.on('quit-app', (event) => { if (BrowserWindow.fromWebContents(event.sender)) app.quit(); });
 app.whenReady().then(() => {
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
