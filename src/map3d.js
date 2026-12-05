@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { streetRoute } from './logic.js';
+import { STORE_DOOR, VAULT_DOOR, EXTRA_ROOMS, SCOOTER_RENTAL } from './world.js';
+import { MISSION_START } from './missions.js';
 
 /** An independent, small isometric city model used only while the pause menu is open. */
 export class WorldMap3D {
@@ -15,12 +17,16 @@ export class WorldMap3D {
     for(let n=-180;n<=180;n+=45){for(const [x,z,w,d] of [[n,0,13,400],[0,n,400,13]]){const r=new THREE.Mesh(geo,roadMat);r.position.set(x,.1,z);r.scale.set(w,.15,d);this.scene.add(r);}}
     const buildings=new THREE.InstancedMesh(geo,new THREE.MeshStandardMaterial({color:0xc3aeb3,roughness:1}),obstacles.length),dummy=new THREE.Object3D();
     obstacles.forEach((o,i)=>{const h=o.height||15;dummy.position.set(o.x,h/2,o.z);dummy.scale.set(o.hw*2,h,o.hd*2);dummy.updateMatrix();buildings.setMatrixAt(i,dummy.matrix);});buildings.instanceMatrix.needsUpdate=true;this.scene.add(buildings);
+    const label=(text,color,position)=>{const canvas=document.createElement('canvas');canvas.width=128;canvas.height=128;const ctx=canvas.getContext('2d');ctx.fillStyle=color;ctx.strokeStyle='#14202b';ctx.lineWidth=12;ctx.font='bold 84px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.strokeText(text,64,65);ctx.fillText(text,64,65);const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(canvas),transparent:true,depthTest:false}));sprite.position.set(position.x,16,position.z);sprite.scale.set(16,16,1);this.scene.add(sprite);return sprite;};
+    this.heliLabel=label('H','#75ffe2',{x:-135,z:-135});this.missionLabel=label('M','#ffd35c',MISSION_START);label('S','#75ffe2',SCOOTER_RENTAL);
+    for(const door of [STORE_DOOR,VAULT_DOOR,...EXTRA_ROOMS.map(r=>r.door)])label('◆','#ff7ca8',door);
     this.pin=new THREE.Mesh(new THREE.SphereGeometry(3,12,8),new THREE.MeshBasicMaterial({color:0xffffff}));this.scene.add(this.pin);
     this.destination=new THREE.Mesh(new THREE.ConeGeometry(4,10,12),new THREE.MeshBasicMaterial({color:0xffd35c}));this.scene.add(this.destination);
     this.route=null;this.plane=new THREE.Plane(new THREE.Vector3(0,1,0),0);this.raycaster=new THREE.Raycaster();
   }
-  render({position,goal,custom,zoom}){
+  render({position,goal,custom,zoom,helicopter,missionAvailable}){
     const range=350/zoom,aspect=this.canvas.width/this.canvas.height;this.camera.left=-range*aspect;this.camera.right=range*aspect;this.camera.top=range;this.camera.bottom=-range;this.camera.position.set(500,520,500);this.camera.lookAt(80,0,0);this.camera.updateProjectionMatrix();this.camera.updateMatrixWorld();
+    if(helicopter)this.heliLabel.position.set(helicopter.x,16,helicopter.z);this.missionLabel.visible=!!missionAvailable;
     this.pin.position.set(position.x,6,position.z);this.destination.position.set(goal.x,8,goal.z);this.destination.material.color.set(custom?0xb686ff:0xffd35c);
     if(this.route){this.scene.remove(this.route);this.route.geometry.dispose();this.route.material.dispose();}
     const points=streetRoute(position,goal).map(p=>new THREE.Vector3(p.x,2,p.z));this.route=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:custom?0xb686ff:0xffd35c}));this.scene.add(this.route);

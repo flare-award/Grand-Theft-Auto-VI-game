@@ -7,3 +7,10 @@ test('three routes: buses close doors, travel, then stop and open doors',()=>{
   for(let i=0;i<1000&&!bus.doorsOpen;i++)stepBus(bus,route,.05);
   assert.equal(bus.doorsOpen,true);assert.equal(bus.speed,0);assert.equal(bus.x,route[1].x);assert.equal(bus.z,route[1].z);
 });
+test('seat challenge only succeeds inside the timing window and before timeout',async()=>{
+  const { createSeatChallenge,seatChallengeSuccess }=await import('../src/buses.js');
+  const c=createSeatChallenge();assert.equal(seatChallengeSuccess(c),false);
+  c.elapsed=.75;assert.equal(seatChallengeSuccess(c),true);
+  c.elapsed=1.2;assert.equal(seatChallengeSuccess(c),false);
+  c.elapsed=8.25;assert.equal(seatChallengeSuccess(c),false);
+});

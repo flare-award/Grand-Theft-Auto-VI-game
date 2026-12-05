@@ -12,3 +12,12 @@ export function stepBus(bus,route,dt){
   const desired=Math.min(9,Math.sqrt(2*4*len));bus.speed=approach(bus.speed,desired,(desired<bus.speed?4:2)*dt);
   const step=Math.min(len,bus.speed*dt);bus.x+=dx/len*step;bus.z+=dz/len*step;bus.angle=Math.atan2(dx,-dz);bus.doorsOpen=false;return bus;
 }
+
+// A short timing challenge for asking an occupied passenger to give up a seat.
+export const SEAT_CYCLE = 1.5;
+export function createSeatChallenge() { return { elapsed: 0, duration: 7 }; }
+export function seatChallengePhase(challenge) { return (challenge.elapsed % SEAT_CYCLE) / SEAT_CYCLE; }
+export function seatChallengeSuccess(challenge) {
+  const phase=seatChallengePhase(challenge);
+  return challenge.elapsed < challenge.duration && phase >= .36 && phase <= .64;
+}

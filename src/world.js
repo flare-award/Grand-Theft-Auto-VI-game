@@ -162,5 +162,20 @@ export function makeBus(){
   for(const x of [-1.42,1.42]){for(const z of [-3.6,-1,1,3.6])box(b,x,2,z,.14,2,.15,paint);box(b,x,2,0,.08,1.6,7,materials.glass);}
   box(b,0,2,-4,2.7,1.6,.08,materials.glass);box(b,0,2,4,2.7,1.6,.08,materials.glass);
   for(const x of [-1.4,1.4])for(const z of [-2.7,2.7]){const wheel=cylinder(b,x,.5,z,.5,.5,.4,materials.tire,12);wheel.rotation.z=Math.PI/2;}
-  const driver=new THREE.Group();box(driver,-.7,1.8,-2.8,.5,.8,.3,mat(0x517d87));box(driver,-.7,2.4,-2.8,.3,.3,.3,materials.skin);b.add(driver);b.userData={driver,frontWheels:[]};return b;
+  const driver=new THREE.Group();box(driver,-.7,1.8,-2.8,.5,.8,.3,mat(0x517d87));box(driver,-.7,2.4,-2.8,.3,.3,.3,materials.skin);b.add(driver);
+  const doors=new THREE.Group();doors.position.set(1.5,0,1.9);for(const z of [-.5,.5]){box(doors,0,1.55,z,.08,2.25,.9,mat(0x60737b));box(doors,.05,1.85,z,.04,1.2,.72,materials.glass);}b.add(doors);
+  for(const [x,z,color] of [[-.8,-.3,0xf18b83],[.8,.4,0x7cb5b0],[-.8,2.5,0xe9c989]]){box(b,x,1.6,z,.5,.65,.35,mat(color));box(b,x,2.1,z,.27,.3,.27,materials.skin);}
+  b.userData={driver,doors,frontWheels:[]};return b;
+}
+
+export const SCOOTER_RENTAL = { x: -30, z: 9 };
+export function makeScooter() {
+  const scooter = new THREE.Group();
+  const paint = mat(0x68e4cd, { metalness: .3, roughness: .45 });
+  box(scooter,0,.35,0,.45,.18,1.5,paint);
+  box(scooter,0,.9,-.58,.1,1.1,.1,materials.dark);
+  box(scooter,0,1.45,-.58,.8,.08,.1,paint);
+  for(const z of [-.65,.65]){const wheel=cylinder(scooter,0,.22,z,.22,.22,.14,materials.tire,12);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;}
+  const driver=makePerson(0x62bbaa);driver.scale.setScalar(.7);driver.position.set(0,.42,.25);driver.visible=false;scooter.add(driver);
+  scooter.userData={driver,frontWheels:[]};return scooter;
 }
