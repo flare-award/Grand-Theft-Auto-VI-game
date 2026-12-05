@@ -14,5 +14,5 @@ test('witnesses cannot see through buildings or between interior and street', ()
   assert.equal(lineBlocked(wall,{x:0,z:0},{x:20,z:0}),true);
   assert.equal(lineBlocked(wall,{x:0,z:10},{x:20,z:10}),false);
   assert.equal(lineBlocked(wall,{x:0,z:0},{x:700,z:0}),true);
-  assert.equal(isInside({x:700}),true); assert.equal(isWater({x:260}),true);
+  assert.equal(isInside({x:700}),true); assert.equal(isWater({x:260,z:0}),false); assert.equal(isWater({x:260,z:20}),true);
 });

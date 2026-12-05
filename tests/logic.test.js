@@ -33,3 +33,7 @@ test('map routes follow the street grid between intersections', async () => {
   assert.equal(route[1].x,0); assert.equal(route.at(-2).z,45);
   for(let i=2;i<route.length-1;i++) assert.ok(route[i].x===route[i-1].x || route[i].z===route[i-1].z);
 });
+test('route between districts crosses the bridge', async () => {
+  const { streetRoute }=await import('../src/logic.js');const path=streetRoute({x:0,z:90},{x:450,z:90});
+  assert.ok(path.some(p=>p.x===225&&p.z===0));assert.ok(path.some(p=>p.x===405&&p.z===0));
+});

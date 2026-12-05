@@ -38,6 +38,11 @@ export function snapRoad(point) {
   return Math.abs(point.x-x)<=Math.abs(point.z-z)?{x,z:point.z,vertical:true}:{x:point.x,z,vertical:false};
 }
 export function streetRoute(start, end) {
+  const startIsland=start.x>=400,endIsland=end.x>=400;
+  if(startIsland!==endIsland){const near=startIsland?{x:405,z:0}:{x:225,z:0},far=startIsland?{x:225,z:0}:{x:405,z:0};return [...streetRouteLocal(start,near),far,...streetRouteLocal(far,end).slice(1)];}
+  return streetRouteLocal(start,end);
+}
+function streetRouteLocal(start,end) {
   const a=snapRoad(start), b=snapRoad(end); let via;
   if(a.vertical&&b.vertical){const z=Math.round(a.z/45)*45;via=[{x:a.x,z},{x:b.x,z}];}
   else if(!a.vertical&&!b.vertical){const x=Math.round(a.x/45)*45;via=[{x,z:a.z},{x,z:b.z}];}
