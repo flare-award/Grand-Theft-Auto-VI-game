@@ -35,3 +35,11 @@ export function muzzleDirection(origin,aim,fallback){
 export function projectileTravel(remaining,speed,dt){
   return Math.min(Math.max(0,remaining),Math.max(0,speed)*Math.max(0,dt));
 }
+
+/** Express a projectile segment in the target's end-of-frame translation frame.
+ * frameFraction is the portion of the frame that the projectile is still travelling. */
+export function relativeProjectileSegment(start,end,displacement,frameFraction=1){
+  const remainder=1-Math.max(0,Math.min(1,frameFraction));
+  const point=(p,scale)=>({x:p.x+displacement.x*scale,y:p.y+displacement.y*scale,z:p.z+displacement.z*scale});
+  return {start:point(start,1),end:point(end,remainder)};
+}

@@ -15,7 +15,7 @@ import { stepRoadVehicle } from './road-navigation.js';
 import { damageAtImpact, hitDirection, hitReactionAngle, selectMeleeTarget, createMeleeSwing, createHostileSwing, stepMeleeSwing, meleeSwingPose, refillMagazine, sweptPedestrianImpact, withinBlastRadius, recordRecentImpact, decayRecentImpact } from './combat.js';
 import { beginWitnessCall, interruptWitnessCall, stepWitnessCall } from './witness.js';
 import { isGreen, pedestrianMayEnter, PEDESTRIAN_SPEED, signalStopDistance, obstacleGap, stepTrafficSpeed, pedestrianDistance } from './traffic.js';
-import { shotgunSpread, cameraSightSegment, muzzleDirection, projectileTravel } from './projectile.js';
+import { shotgunSpread, cameraSightSegment, muzzleDirection, projectileTravel, relativeProjectileSegment } from './projectile.js';
 import { verticalLook, cameraFov } from './camera-settings.js';
 import { socialAction, saveContacts, readContactSave } from './social.js';
 import { createLocomotion, stepLocomotion } from './locomotion.js';
@@ -85,7 +85,7 @@ class Game {
     this.player=makePerson();this.scene.add(this.player);this.worldBat=makeHeldWeapon('bat');this.worldBat.position.y=-.95;this.worldBat.rotation.z=Math.PI;this.worldBat.visible=false;this.player.userData.arms[1].add(this.worldBat);
     this.parachute=new THREE.Group();const canopy=new THREE.Mesh(new THREE.SphereGeometry(3,20,10,0,Math.PI*2,0,Math.PI/2),mat(0xff779d,{side:THREE.DoubleSide}));canopy.position.y=5;this.parachute.add(canopy);for(const x of [-2,2])for(const z of [-1.5,1.5]){const points=[new THREE.Vector3(0,1.5,0),new THREE.Vector3(x,5,z)];this.parachute.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0xeae4d6})));}this.parachute.visible=false;this.player.add(this.parachute);
     const labelCanvas=document.createElement('canvas');labelCanvas.width=128;labelCanvas.height=128;const labelCtx=labelCanvas.getContext('2d');labelCtx.fillStyle='#ffd263';labelCtx.font='bold 96px sans-serif';labelCtx.textAlign='center';labelCtx.fillText('M',64,96);this.storySprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(labelCanvas),transparent:true,depthTest:false}));this.storySprite.position.set(MISSION_START.x,5,MISSION_START.z);this.storySprite.scale.set(5,5,1);this.scene.add(this.storySprite);
-    this.story=new MissionManager();this.cars=[];this.people=[];this.police=[];this.effects=[];this.dogs=[];this.services=[];this.buses=[];
+    this.story=new MissionManager();this.cars=[];this.people=[];this.police=[];this.effects=[];this.projectilePositions=null;this.dogs=[];this.services=[];this.buses=[];
     if(import.meta.env.DEV)window.__neonGame=this;this.keys={};this.mouse={left:false,right:false};
     this.hands=new THREE.Group();this.camera.add(this.hands);box(this.hands,-.32,-.4,-.65,.15,.17,.65,materials.skin);box(this.hands,.32,-.4,-.65,.15,.17,.65,materials.skin);this.gun=new THREE.Group();this.gun.position.set(.23,-.32,-.95);this.hands.add(this.gun);this.heldModels={};for(const kind of ['pistol','smg','shotgun','bat','rifle','rocket']){const model=makeHeldWeapon(kind);this.heldModels[kind]=model;this.gun.add(model);}
     this.applyQuality();this.applySkin();this.bindInput();this.clock=new THREE.Clock();this.animate();
@@ -129,7 +129,7 @@ class Game {
   reset(){
     this.clearPlayerDown();this.closeConversation(false);
     for(const entity of [...this.cars,...this.people,...this.police,...this.dogs,...this.services,...this.buses]){if(entity.mesh)this.scene.remove(entity.mesh);if(entity.carMesh)this.scene.remove(entity.carMesh);if(entity.medic)this.scene.remove(entity.medic);if(entity.spray){this.scene.remove(entity.spray);entity.spray.geometry.dispose();entity.spray.material.dispose();}}for(const e of this.effects){this.scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.dispose();}if(this.helicopter)this.scene.remove(this.helicopter);this.helicopter=null;if(this.playerHelicopter)this.scene.remove(this.playerHelicopter.mesh);this.playerHelicopter=null;
-    this.cars=[];this.people=[];this.police=[];this.effects=[];this.dogs=[];this.services=[];this.buses=[];this.busRide=null;this.busFare=null;this.seatChallenge=null;this.seated=false;this.companion=null;this.companionFollowing=false;this.companionCar=null;this.clubGuests=[];this.clubGuest=null;this.clearKeys();this.player.position.set(3,0,8);this.player.visible=true;this.player.scale.set(1,1,1);this.player.rotation.y=0;this.player.userData.head.visible=true;this.player.userData.hair.visible=settings.appearance.hairStyle!=='bald';if(this.player.userData.faceDetails)this.player.userData.faceDetails.visible=true;
+    this.cars=[];this.people=[];this.police=[];this.effects=[];this.projectilePositions=null;this.dogs=[];this.services=[];this.buses=[];this.busRide=null;this.busFare=null;this.seatChallenge=null;this.seated=false;this.companion=null;this.companionFollowing=false;this.companionCar=null;this.clubGuests=[];this.clubGuest=null;this.clearKeys();this.player.position.set(3,0,8);this.player.visible=true;this.player.scale.set(1,1,1);this.player.rotation.y=0;this.player.userData.head.visible=true;this.player.userData.hair.visible=settings.appearance.hairStyle!=='bald';if(this.player.userData.faceDetails)this.player.userData.faceDetails.visible=true;
     this.yaw=0;this.pitch=-.12;this.lastLook=0;this.playerHitReaction=0;this.playerHitDirection=1;this.locomotion=createLocomotion();this.car=null;this.heli=null;this.health=100;this.stamina=100;this.money=0;this.wanted=0;this.crimeTimer=0;this.lastPoliceSighting=null;this.mission=0;this.fall=null;this.groundY=0;this.hiding=false;this.policeShotWait=0;this.parachute.visible=false;this.weapon=0;this.jumpY=0;this.jumpVelocity=0;this.crouched=false;this.firstPerson=false;this.shotCooldown=0;this.weaponAction=0;this.meleeSwing=null;this.muzzleFlash=0;this.policeTimer=0;this.dispatchDelay=0;this.robbery=null;this.storeLoot=2500;this.alarm=0;this.waypoint=null;this.mapZoom=1;this.lastFootstep=0;this.trafficClock=0;this.dayTime=.28;this.arrestTimer=0;this.story=new MissionManager();this.finishCutscene();this.refreshStory();this.reloading=0;this.reloadIndex=null;this.ammo=weapons.map(w=>w.clip?{clip:w.clip,reserve:w.reserve}:null);this.jewels.forEach(j=>j.visible=true);this.vaultJewels.forEach(j=>j.visible=true);this.vaultCollected=[false,false,false];this.vaultRobbery=null;
     const helicopterMesh=makeHelicopter();helicopterMesh.position.set(HELIPAD.x,0,HELIPAD.z);this.scene.add(helicopterMesh);this.playerHelicopter={mesh:helicopterMesh,angle:0,speed:0,verticalSpeed:0};
     const scooter=makeScooter();scooter.position.set(SCOOTER_RENTAL.x,0,SCOOTER_RENTAL.z);this.scene.add(scooter);this.cars.push({mesh:scooter,angle:0,speed:0,health:100,kind:'scooter',traffic:false,rental:true,paid:false});
@@ -284,9 +284,9 @@ class Game {
     if(w.kind==='hands'||w.kind==='bat'){
       this.meleeSwing=createMeleeSwing(w.kind,this.yaw,this.player.position);sound.shot('hands');return;
     }
-    const actors=[...this.people,...this.police].filter(p=>p.alive&&p.mesh.visible);
     sound.shot(w.kind);this.witnessCrime(this.player.position,1);
     const roots=this.projectileRoots();
+    if(!this.effects.some(e=>e.projectile))this.projectilePositions=this.captureProjectilePositions(roots);
     const findEntityHit=(start,direction,range)=>this.findProjectileHit(start,direction,range,roots);
     const cameraDirection=new THREE.Vector3();this.camera.getWorldDirection(cameraDirection);
     const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(this.camera.quaternion);
@@ -308,6 +308,29 @@ class Game {
     for(const vehicle of [...this.cars,...this.police.filter(p=>p.carMesh.visible).map(p=>({mesh:p.carMesh,police:true,owner:p}))])if(vehicle.mesh.visible&&vehicle.mesh.parent===this.scene)roots.set(vehicle.mesh,{vehicle});
     for(const actor of [...this.people,...this.police])if(actor.alive&&actor.mesh.visible&&actor.mesh.parent===this.scene)roots.set(actor.mesh,{actor});
     return roots;
+  }
+  captureProjectilePositions(roots=this.projectileRoots()){
+    return new Map([...roots.keys()].map(mesh=>[mesh,mesh.position.clone()]));
+  }
+  findMovingProjectileHit(from,to,distance,dt,speed,roots){
+    const frameFraction=Math.min(1,distance/(speed*dt)),previous=this.projectilePositions;let best=null,bestFraction=Infinity;
+    for(const [mesh,entity] of roots){
+      const old=previous?.get(mesh),current=mesh.position,delta={x:0,y:0,z:0};
+      if(old&&dt<=.1&&roomOf(old)===roomOf(current)){
+        const x=current.x-old.x,y=current.y-old.y,z=current.z-old.z,limit=entity.vehicle?Math.max(4,dt*120+1):Math.max(2,dt*18+.5);
+        // Room transitions and implausible jumps are teleports, not motion through intervening space.
+        if(x*x+y*y+z*z<=limit*limit)Object.assign(delta,{x,y,z});
+      }
+      const relative=relativeProjectileSegment(from,to,delta,frameFraction),vx=relative.end.x-relative.start.x,vy=relative.end.y-relative.start.y,vz=relative.end.z-relative.start.z,length=Math.hypot(vx,vy,vz);
+      const ix=length>1e-9?vx/length:0,iy=length>1e-9?vy/length:0,iz=length>1e-9?vz/length:-1;
+      const x=current.x-relative.start.x,y=current.y+1-relative.start.y,z=current.z-relative.start.z,projection=THREE.MathUtils.clamp(x*ix+y*iy+z*iz,0,length),radius=entity.vehicle?12:3;
+      if((x-projection*ix)**2+(y-projection*iy)**2+(z-projection*iz)**2>radius*radius)continue;
+      const start=new THREE.Vector3(relative.start.x,relative.start.y,relative.start.z),direction=new THREE.Vector3(ix,iy,iz);
+      const hit=this.findProjectileHit(start,direction,length,new Map([[mesh,entity]]));if(!hit)continue;
+      const fraction=length>1e-9?THREE.MathUtils.clamp(hit.hit.distance/length,0,1):0;
+      if(fraction<bestFraction){bestFraction=fraction;best={...hit,hit:{...hit.hit,distance:fraction*distance,point:from.clone().lerp(to,fraction)}};}
+    }
+    return best;
   }
   findProjectileHit(start,direction,range,roots){
     // Broad phase: avoid raycasting every mesh in the city for each projectile step.
@@ -388,10 +411,11 @@ class Game {
     else if(this.story.state==='active')ui['objective-text'].textContent=`${this.story.goal.text} · ${Math.ceil(this.story.time)} с`;
   }
   updateEffects(dt){
+    if(!Number.isFinite(dt)||dt<=0)return;
     for(const e of this.effects){
       if(e.projectile){
         const distance=projectileTravel(e.remaining,e.speed,dt),from=e.mesh.position.clone(),to=from.clone().addScaledVector(e.direction,distance);
-        const entity=distance>0?this.findProjectileHit(from,e.direction,distance,this.projectileRoots()):null;
+        const entity=distance>0?this.findMovingProjectileHit(from,to,distance,dt,e.speed,this.projectileRoots()):null;
         const world=distance>0?firstWorldImpact(this.obstacles,from,to):null;
         const worldFirst=world&&(!entity||world.fraction*distance<=entity.hit.distance);
         if(worldFirst||entity){
@@ -411,6 +435,7 @@ class Game {
       }
     }
     for(const e of this.effects.filter(e=>e.time<=0)){this.scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.dispose();}this.effects=this.effects.filter(e=>e.time>0);
+    this.projectilePositions=this.effects.some(e=>e.projectile)?this.captureProjectilePositions():null;
   }
   damageVehicleDriver(vehicle,amount,source){
     const mesh=vehicle.mesh,officer=vehicle.owner;if(!mesh.userData.driver?.visible)return;

@@ -42,3 +42,11 @@ test('projectile frame travel is clamped to remaining range and handles negative
   assert.equal(projectileTravel(4,180,-1),0);assert.equal(projectileTravel(-2,180,1),0);
   assert.equal(projectileTravel(50,0,1),0);
 });
+
+test('relative projectile segment accounts for target translation and partial final frames',async()=>{
+  const {relativeProjectileSegment}=await import('../src/projectile.js');
+  const start={x:0,y:1,z:0},end={x:0,y:1,z:-9},delta={x:2,y:0,z:0};
+  assert.deepEqual(relativeProjectileSegment(start,end,delta),{start:{x:2,y:1,z:0},end:{x:0,y:1,z:-9}});
+  assert.deepEqual(relativeProjectileSegment(start,end,delta,.5),{start:{x:2,y:1,z:0},end:{x:1,y:1,z:-9}});
+  assert.deepEqual(relativeProjectileSegment(start,end,{x:0,y:0,z:0}),{start,end});
+});
