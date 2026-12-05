@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { segmentBoxFraction } from './projectile.js';
 export const STORE_DOOR = { x: 22.5, z: 9.5 };
 export const INSIDE_EXIT = { x: 700, z: 12 };
 export const JEWELS = { x: 700, z: -5 };
@@ -168,6 +169,26 @@ export function lineBlocked(obstacles,a,b){
   const walls=room==='outside'?obstacles:room==='shop'?[{x:700,z:-5,hw:4,hd:1}]:room==='vault'?[{x:791,z:20,hw:10,hd:.5},{x:809,z:0,hw:10,hd:.5},{x:791,z:-20,hw:10,hd:.5}]:[];
   // Exact segment/axis-aligned rectangle intersection; sampling can miss thin walls.
   return walls.some(w=>{let lo=0,hi=1;for(const axis of ['x','z']){const origin=a[axis],delta=b[axis]-origin,half=axis==='x'?w.hw:w.hd,min=w[axis]-half,max=w[axis]+half;if(Math.abs(delta)<1e-9){if(origin<min||origin>max)return false;continue;}let t1=(min-origin)/delta,t2=(max-origin)/delta;if(t1>t2)[t1,t2]=[t2,t1];lo=Math.max(lo,t1);hi=Math.min(hi,t2);if(lo>hi)return false;}return true;});
+}
+
+/** First solid world impact on a projectile path, including thin interior partitions. */
+export function firstWorldImpact(obstacles,start,end){
+  const room=roomOf(start),walls=[];
+  const add=(x,z,hw,hd,height=8)=>walls.push({min:{x:x-hw,y:0,z:z-hd},max:{x:x+hw,y:height,z:z+hd}});
+  if(room==='outside'){for(const o of obstacles)add(o.x,o.z,o.hw,o.hd,o.height??8);}
+  else{
+    const bounds=room==='vault'?{x:800,halfX:17,halfZ:45,height:8}:room==='bus'?{x:1200,halfX:4.5,halfZ:12,height:4}: {x:room==='shop'?700:room==='armory'?900:room==='club'?1000:1100,halfX:15,halfZ:15,height:8};
+    add(bounds.x-bounds.halfX,0,.3,bounds.halfZ,bounds.height);add(bounds.x+bounds.halfX,0,.3,bounds.halfZ,bounds.height);
+    add(bounds.x,-bounds.halfZ,bounds.halfX,.3,bounds.height);add(bounds.x,bounds.halfZ,bounds.halfX,.3,bounds.height);
+    walls.push({min:{x:bounds.x-bounds.halfX,y:bounds.height-.15,z:-bounds.halfZ},max:{x:bounds.x+bounds.halfX,y:bounds.height+.15,z:bounds.halfZ}});
+    if(room==='shop')add(700,-5,4,1,2.1);
+    if(room==='vault')for(const [x,z] of [[791,20],[809,0],[791,-20]])add(x,z,10,.5,6);
+  }
+  let fraction=Infinity;
+  for(const wall of walls){const hit=segmentBoxFraction(start,end,wall);if(hit!==null&&hit<fraction)fraction=hit;}
+  if(start.y>0&&end.y<=0)fraction=Math.min(fraction,start.y/(start.y-end.y));
+  if(!Number.isFinite(fraction))return null;
+  return {fraction,point:{x:start.x+(end.x-start.x)*fraction,y:start.y+(end.y-start.y)*fraction,z:start.z+(end.z-start.z)*fraction}};
 }
 
 export const HELIPAD = { x: -135, z: -135 };

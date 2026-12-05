@@ -13,8 +13,9 @@ import { stepRoadVehicle } from './road-navigation.js';
 import { damageAtImpact } from './combat.js';
 import { beginWitnessCall, interruptWitnessCall, stepWitnessCall } from './witness.js';
 import { isGreen, pedestrianMayEnter, PEDESTRIAN_SPEED, signalStopDistance, obstacleGap, stepTrafficSpeed, pedestrianDistance } from './traffic.js';
+import { shotgunSpread } from './projectile.js';
 import { VEHICLE_STEP, vehicleDefaults, createVehicleState, stepVehicle } from './vehicle.js';
-import { createWorld, makePerson, applyAppearance, appearanceDefaults, animatePerson, makeRagdollVisual, drawRagdoll, makeCar, makeEmergencyVehicle, makeBus, makeScooter, makeHelicopter, HELIPAD, SCOOTER_RENTAL, box, mat, materials, blocked, lineBlocked, isInside, isWater, roomOf, interiorPortal, interiorGrid, STORE_DOOR, INSIDE_EXIT, JEWELS, VAULT_DOOR, VAULT_EXIT, VAULT_LOOT, EXTRA_ROOMS } from './world.js';
+import { createWorld, makePerson, applyAppearance, appearanceDefaults, animatePerson, makeRagdollVisual, drawRagdoll, makeCar, makeEmergencyVehicle, makeBus, makeScooter, makeHelicopter, HELIPAD, SCOOTER_RENTAL, box, mat, materials, blocked, lineBlocked, firstWorldImpact, isInside, isWater, roomOf, interiorPortal, interiorGrid, STORE_DOOR, INSIDE_EXIT, JEWELS, VAULT_DOOR, VAULT_EXIT, VAULT_LOOT, EXTRA_ROOMS } from './world.js';
 
 const $ = id => document.getElementById(id);
 const show = (el, visible = true) => el.classList.toggle('hidden', !visible);
@@ -197,29 +198,38 @@ class Game {
     if(ammo&&ammo.clip<=0){this.reloadWeapon();return;}
     this.shotCooldown=w.delay;if(ammo){ammo.clip--;this.updateAmmo();}
     const origin=this.player.position.clone().add(new THREE.Vector3(0,1.3,0));
-    const direction=new THREE.Vector3();this.camera.getWorldDirection(direction);
-    const ray=new THREE.Raycaster(this.camera.position,direction,0,w.range+12);
-    const actors=[...this.people,...this.police].filter(p=>p.alive&&p.mesh.visible);const carTargets=[...this.cars,...this.police.filter(p=>p.carMesh.visible).map(p=>({mesh:p.carMesh,police:true,owner:p}))];
-    for(const vehicle of carTargets)vehicle.mesh.updateMatrixWorld(true);
-    for(const actor of actors)actor.mesh.updateMatrixWorld(true);
-    let target=null,targetCar=null,point=null,hitWheel=false,hitZone='body';
-    for(const hit of ray.intersectObjects([...actors.map(p=>p.mesh),...carTargets.map(c=>c.mesh)],true)){
-      let root=hit.object;while(root.parent&&root.parent!==this.scene)root=root.parent;
-      const candidate=actors.find(p=>p.mesh===root),vehicle=carTargets.find(c=>c.mesh===root);
-      if(vehicle&&distance(vehicle.mesh.position,this.player.position)<=w.range&&!lineBlocked(this.obstacles,this.player.position,vehicle.mesh.position)){targetCar=vehicle;point=hit.point;hitWheel=!!hit.object.userData.isWheel;break;}
-      if(candidate&&distance(candidate.mesh.position,this.player.position)<=w.range&&!lineBlocked(this.obstacles,this.player.position,candidate.mesh.position)){target=candidate;point=hit.point;const u=candidate.mesh.userData;let part=hit.object;while(part&&part!==candidate.mesh){if(part===u.head||part===u.hair||u.eyes.includes(part)){hitZone='head';break;}if(u.arms.includes(part)||u.legs.includes(part)){hitZone='limb';break;}part=part.parent;}break;}
-    }
+    const actors=[...this.people,...this.police].filter(p=>p.alive&&p.mesh.visible);
     if(w.kind==='hands'||w.kind==='bat'){
       const forward=new THREE.Vector3(Math.sin(this.yaw),0,-Math.cos(this.yaw));
-      target=actors.find(p=>{const d=p.mesh.position.clone().sub(this.player.position);return d.length()<w.range&&d.dot(forward)>0&&!lineBlocked(this.obstacles,this.player.position,p.mesh.position);})||null;
+      const target=actors.find(p=>{const d=p.mesh.position.clone().sub(this.player.position);return d.length()<w.range&&d.dot(forward)>0&&!lineBlocked(this.obstacles,this.player.position,p.mesh.position);});
       if(target){this.damagePerson(target,w.damage,origin);this.witnessCrime(this.player.position,1);}sound.shot('hands');return;
     }
     sound.shot(w.kind);this.witnessCrime(this.player.position,1);
-    let end=point||origin.clone().addScaledVector(direction,w.range);
-    // Limit the tracer at the first building crossed by the line of fire.
-    if(!point&&!isInside(origin)){for(let i=1;i<=80;i++){const p=origin.clone().lerp(end,i/80);if(blocked(this.obstacles,p.x,p.z,.05)){end=p;break;}}}
-    const bullet=new THREE.Mesh(new THREE.SphereGeometry(w.kind==='rocket'?.16:.055,8,6),new THREE.MeshBasicMaterial({color:w.kind==='rocket'?0xff813f:0xffe19b}));bullet.position.copy(origin);this.scene.add(bullet);
-    this.effects.push({mesh:bullet,time:Math.max(.04,origin.distanceTo(end)/(w.kind==='rocket'?45:180)),duration:Math.max(.04,origin.distanceTo(end)/(w.kind==='rocket'?45:180)),start:origin,end,target,targetCar,hitWheel,damage:target?damageAtImpact(w.damage,hitZone,distance(origin,target.mesh.position),w.range):w.damage,rocket:w.kind==='rocket',projectile:true});
+    const carTargets=[...this.cars,...this.police.filter(p=>p.carMesh.visible).map(p=>({mesh:p.carMesh,police:true,owner:p}))];
+    for(const vehicle of carTargets)vehicle.mesh.updateMatrixWorld(true);
+    for(const actor of actors)actor.mesh.updateMatrixWorld(true);
+    const cameraDirection=new THREE.Vector3();this.camera.getWorldDirection(cameraDirection);
+    const right=new THREE.Vector3(1,0,0).applyQuaternion(this.camera.quaternion),up=new THREE.Vector3(0,1,0).applyQuaternion(this.camera.quaternion);
+    const pellets=w.kind==='shotgun'?8:1;
+    for(let pellet=0;pellet<pellets;pellet++){
+      const spread=pellets>1?shotgunSpread():{horizontal:0,vertical:0};
+      const direction=cameraDirection.clone().addScaledVector(right,spread.horizontal).addScaledVector(up,spread.vertical).normalize();
+      const ray=new THREE.Raycaster(this.camera.position,direction,0,w.range+12);
+      let target=null,targetCar=null,point=null,hitWheel=false,hitZone='body';
+      for(const hit of ray.intersectObjects([...actors.map(p=>p.mesh),...carTargets.map(c=>c.mesh)],true)){
+        let root=hit.object,visible=true;while(root.parent&&root.parent!==this.scene){if(!root.visible)visible=false;root=root.parent;}if(!root.visible||!visible)continue;
+        if(hit.point.distanceTo(origin)>w.range||hit.point.clone().sub(origin).dot(direction)<=.01)continue;
+        const candidate=actors.find(p=>p.mesh===root),vehicle=carTargets.find(c=>c.mesh===root);
+        if(vehicle){targetCar=vehicle;point=hit.point;hitWheel=!!hit.object.userData.isWheel;break;}
+        if(candidate){target=candidate;point=hit.point;const u=candidate.mesh.userData;let part=hit.object;while(part&&part!==candidate.mesh){if(part===u.head||part===u.hair||u.eyes.includes(part)){hitZone='head';break;}if(u.arms.includes(part)||u.legs.includes(part)){hitZone='limb';break;}part=part.parent;}break;}
+      }
+      let end=point||origin.clone().addScaledVector(direction,w.range);
+      const impact=firstWorldImpact(this.obstacles,origin,end);
+      if(impact){const length=origin.distanceTo(end),fraction=Math.max(0,impact.fraction-.02/Math.max(length,.02));end=origin.clone().lerp(end,fraction);target=null;targetCar=null;hitWheel=false;}
+      const bullet=new THREE.Mesh(new THREE.SphereGeometry(w.kind==='rocket'?.16:.055,8,6),new THREE.MeshBasicMaterial({color:w.kind==='rocket'?0xff813f:0xffe19b}));bullet.position.copy(origin);this.scene.add(bullet);
+      const duration=Math.max(.04,origin.distanceTo(end)/(w.kind==='rocket'?45:180));
+      this.effects.push({mesh:bullet,time:duration,duration,start:origin,end,target,targetCar,hitWheel,damage:target?damageAtImpact(w.damage/pellets,hitZone,distance(origin,target.mesh.position),w.range):w.damage/pellets,rocket:w.kind==='rocket',projectile:true});
+    }
   }
   update(dt,t){
     if(this.story.state==='intro'){this.updateStory(dt,t);this.updateEnvironment(dt,t,this.trafficClock);return;}
@@ -249,9 +259,9 @@ class Game {
     else if(this.story.state==='active')ui['objective-text'].textContent=`${this.story.goal.text} · ${Math.ceil(this.story.time)} с`;
   }
   updateEffects(dt){for(const e of this.effects){e.time-=dt;if(e.projectile){e.mesh.position.lerpVectors(e.start,e.end,1-Math.max(0,e.time)/e.duration);if(e.time<=0&&e.rocket)this.explode(e.end);else if(e.time<=0){if(e.target&&e.target.alive&&distance(e.target.mesh.position,e.end)<2)this.damagePerson(e.target,e.damage,e.start);if(e.targetCar)this.damageVehicle(e.targetCar,e.damage,e.hitWheel);}}}for(const e of this.effects.filter(e=>e.time<=0)){this.scene.remove(e.mesh);e.mesh.geometry.dispose();e.mesh.material.dispose();}this.effects=this.effects.filter(e=>e.time>0);}
-  explode(point){sound.shot('shotgun');for(const p of [...this.people,...this.police])if(p.alive&&p.mesh.visible&&distance(p.mesh.position,point)<5&&!lineBlocked(this.obstacles,point,p.mesh.position))this.damagePerson(p,95,point);for(const car of this.cars)if(distance(car.mesh.position,point)<6&&!lineBlocked(this.obstacles,point,car.mesh.position))this.damageVehicle(car,130,false);if(!this.car&&distance(this.player.position,point)<5&&!lineBlocked(this.obstacles,point,this.player.position))this.damagePlayer(35);const blast=new THREE.Mesh(new THREE.SphereGeometry(2,12,8),new THREE.MeshBasicMaterial({color:0xff993e,transparent:true,opacity:.65}));blast.position.copy(point);this.scene.add(blast);this.effects.push({mesh:blast,time:.25});}
-  damageVehicle(car,amount,wheel){if(car.owner){car.owner.vehicleHealth=(car.owner.vehicleHealth??200)-amount;if(wheel)car.owner.tireDamaged=true;return;}if(wheel){car.tireDamaged=true;toast('Колесо пробито');}car.health=(car.health??200)-amount;if(car.health<=0&&!car.burning&&!car.destroyed){car.burning=true;car.burnTime=5;car.fireLife=120;const flames=new THREE.Group();for(let i=0;i<4;i++){const flame=new THREE.Mesh(new THREE.ConeGeometry(.45,2,6),new THREE.MeshBasicMaterial({color:i%2?0xffb442:0xf04f26}));flame.position.set((i-1.5)*.5,1.4,-1.5);flames.add(flame);}car.mesh.add(flames);car.flames=flames;this.callService('fire',{mesh:car.mesh});toast('Машина горит — вызывают пожарных');}}
-  updateVehicleIncidents(dt,t){for(const car of this.cars){if(!car.burning)continue;if(car.flames)car.flames.scale.y=.8+Math.sin(t*8)*.2;car.fireLife-=dt;if(!car.destroyed){car.burnTime-=dt;if(car.burnTime<=0){car.destroyed=true;car.speed=0;if(car.physics){car.physics.vx*=.3;car.physics.vz*=.3;}for(const p of [...this.people,...this.police])if(p.alive&&p.mesh.visible&&distance(p.mesh.position,car.mesh.position)<6)this.damagePerson(p,90,car.mesh.position);if(this.car===car)this.damagePlayer(70);else if(!this.car&&distance(this.player.position,car.mesh.position)<6)this.damagePlayer(35);toast('Взрыв автомобиля');sound.shot('shotgun');}}if(car.fireLife<=0){car.burning=false;if(car.flames){car.mesh.remove(car.flames);car.flames=null;}}}}
+  explode(point){sound.shot('shotgun');for(const p of [...this.people,...this.police])if(p.alive&&p.mesh.visible&&distance(p.mesh.position,point)<5&&!lineBlocked(this.obstacles,point,p.mesh.position))this.damagePerson(p,95,point);for(const car of [...this.cars,...this.police.filter(p=>p.alive&&p.carMesh.visible).map(p=>({mesh:p.carMesh,owner:p}))])if(distance(car.mesh.position,point)<6&&!lineBlocked(this.obstacles,point,car.mesh.position))this.damageVehicle(car,130,false);if(!this.car&&distance(this.player.position,point)<5&&!lineBlocked(this.obstacles,point,this.player.position))this.damagePlayer(35);const blast=new THREE.Mesh(new THREE.SphereGeometry(2,12,8),new THREE.MeshBasicMaterial({color:0xff993e,transparent:true,opacity:.65}));blast.position.copy(point);this.scene.add(blast);this.effects.push({mesh:blast,time:.25});}
+  damageVehicle(car,amount,wheel){if(car.owner){const officer=car.owner;if(officer.carStolen)return;officer.vehicleHealth=(officer.vehicleHealth??200)-amount;if(wheel)officer.tireDamaged=true;if(!this.wanted)this.reportCrime(2);if(officer.vehicleHealth<=0){const mesh=officer.carMesh,position=mesh.position,wasDriving=officer.driving;mesh.userData.driver.visible=false;const wreck={mesh,angle:officer.angle,speed:0,health:1,police:true,traffic:false,tireDamaged:officer.tireDamaged};this.cars.push(wreck);officer.carMesh=new THREE.Group();officer.carMesh.visible=false;officer.carStolen=true;officer.driving=false;officer.mesh.visible=officer.alive;const offsets=[[3,0],[-3,0],[0,3],[0,-3]];const spot=offsets.find(([x,z])=>!blocked(this.obstacles,position.x+x,position.z+z,.45))||[3,0];if(wasDriving)officer.mesh.position.set(position.x+spot[0],0,position.z+spot[1]);this.damageVehicle(wreck,1,false);}return;}if(wheel){car.tireDamaged=true;toast('Колесо пробито');}car.health=(car.health??200)-amount;if(car.health<=0&&!car.burning&&!car.destroyed){car.burning=true;car.burnTime=5;car.fireLife=120;const flames=new THREE.Group();for(let i=0;i<4;i++){const flame=new THREE.Mesh(new THREE.ConeGeometry(.45,2,6),new THREE.MeshBasicMaterial({color:i%2?0xffb442:0xf04f26}));flame.position.set((i-1.5)*.5,1.4,-1.5);flames.add(flame);}car.mesh.add(flames);car.flames=flames;this.callService('fire',{mesh:car.mesh});toast('Машина горит — вызывают пожарных');}}
+  updateVehicleIncidents(dt,t){for(const car of this.cars){if(!car.burning)continue;if(car.flames)car.flames.scale.y=.8+Math.sin(t*8)*.2;car.fireLife-=dt;if(!car.destroyed){car.burnTime-=dt;if(car.burnTime<=0){car.destroyed=true;car.speed=0;if(car.physics){car.physics.vx*=.3;car.physics.vz*=.3;}for(const p of [...this.people,...this.police])if(p.alive&&p.mesh.visible&&distance(p.mesh.position,car.mesh.position)<6&&!lineBlocked(this.obstacles,car.mesh.position,p.mesh.position))this.damagePerson(p,90,car.mesh.position);if(this.car===car)this.damagePlayer(70);else if(!this.car&&distance(this.player.position,car.mesh.position)<6&&!lineBlocked(this.obstacles,car.mesh.position,this.player.position))this.damagePlayer(35);toast('Взрыв автомобиля');sound.shot('shotgun');}}if(car.fireLife<=0){car.burning=false;if(car.flames){car.mesh.remove(car.flames);car.flames=null;}}}}
   updateEnvironment(dt,t,trafficTime=t){
     this.dayTime=(this.dayTime+dt/900)%1;const phase=this.dayTime*Math.PI*2,altitude=Math.sin(phase),day=clamp((altitude+.12)*1.5,.06,1);
     this.scene.background.setRGB(.035+.38*day,.055+.58*day,.12+.72*day);this.scene.fog.color.copy(this.scene.background);
@@ -262,7 +272,7 @@ class Game {
     this.streetLight.position.set(Math.round(center.x/45)*45+8,8,Math.round(center.z/45)*45+8);this.streetLight.intensity=(1-day)*65;this.litWindows.emissiveIntensity=(1-day)*1.5;if(this.waterMaterial.userData.shader)this.waterMaterial.userData.shader.uniforms.uTime.value=t;if(this.car){const c=this.car;this.headlight.position.set(c.mesh.position.x,1.1,c.mesh.position.z);this.headlight.target.position.set(c.mesh.position.x+Math.sin(c.angle)*25,.2,c.mesh.position.z-Math.cos(c.angle)*25);this.headlight.target.updateMatrixWorld();this.headlight.intensity=(1-day)*140;}else this.headlight.intensity=0;for(const signal of this.signals){const green=isGreen(signal.axis==='z',trafficTime);signal.lamp.material=mat(green?0x5dfb8a:0xff503b,{emissive:green?0x0b992c:0xff1010});}
   }
   updateCar(dt,t){
-    const c=this.car, ps=c.physics;
+    const c=this.car, ps=c.physics;c.collisionCooldown=Math.max(0,(c.collisionCooldown||0)-dt);
     const input={throttle:(!c.flooded&&!c.destroyed&&(this.down('forward')||this.down('back')))?1:0,brake:this.down('back')&&this.down('forward')?1:0,reverse:this.down('back')&&!this.down('forward'),steer:(this.down('right')?1:0)-(this.down('left')?1:0),handbrake:this.down('jump')};
     c.accumulator=Math.min((c.accumulator||0)+dt,.1);
     while(c.accumulator>=VEHICLE_STEP){
@@ -272,6 +282,7 @@ class Game {
       const other=this.cars.find(other=>other!==c&&distance(other.mesh.position,ps)<3.3);
       const policeCar=this.police.find(p=>p.alive&&p.carMesh.visible&&distance(p.carMesh.position,ps)<3.3);const bus=this.buses.find(b=>distance(b.mesh.position,ps)<4.5);const service=this.services.find(s=>distance(s.mesh.position,ps)<3.3);
       if(blocked(this.obstacles,ps.x,ps.z,1.7)||other||policeCar||bus||service){
+        const impact=Math.hypot(ps.vx,ps.vz);if(impact>8&&c.collisionCooldown===0){c.collisionCooldown=.8;this.damageVehicle(c,(impact-8)*3,false);if(other)this.damageVehicle(other,(impact-8)*2,false);if(policeCar)this.damageVehicle({mesh:policeCar.carMesh,owner:policeCar},(impact-8)*2,false);if(impact>22)this.damagePlayer((impact-22)*2);}
         ps.x=oldX;ps.z=oldZ;ps.vx*=-.12;ps.vz*=-.12;ps.speed*=.12;ps.yawRate*=.25;
         if(other){other.speed*=.45;}if(policeCar)policeCar.speed*=.35;if(bus)bus.motion.speed*=.5;if(service)service.speed*=.5;
       }
@@ -416,7 +427,7 @@ class Game {
     let closeOfficer=false;for(const p of this.police){if(!p.alive){p.corpseTime-=dt;p.bodyAge=(p.bodyAge||0)+dt;this.updateRagdoll(p,dt);continue;}this.updateHitReaction(p,dt);
       if(this.hiding)continue;
       if(p.driving){const roadTarget=this.exteriorPosition(target)||p.carMesh.position,len=distance(p.carMesh.position,roadTarget);if((!this.car&&len<12)||len<5){p.driving=false;p.carMesh.userData.driver.visible=false;p.mesh.visible=true;p.mesh.position.copy(p.carMesh.position);p.mesh.position.x+=2;continue;}
-        p.driveNav||={mesh:p.carMesh,angle:p.angle,speed:p.speed};p.driveNav.mesh=p.carMesh;const moved=stepRoadVehicle(p.driveNav,roadTarget,dt,(x,z)=>blocked(this.obstacles,x,z,1.5)||isWater({x,z}),12);p.angle=p.driveNav.angle;p.speed=p.driveNav.speed;p.stalled=moved?0:(p.stalled||0)+dt;if(p.stalled>15){p.driving=false;p.carMesh.userData.driver.visible=false;p.mesh.visible=true;p.mesh.position.copy(p.carMesh.position);p.stalled=0;}else p.mesh.position.copy(p.carMesh.position);continue;}
+        p.driveNav||={mesh:p.carMesh,angle:p.angle,speed:p.speed};p.driveNav.mesh=p.carMesh;const moved=stepRoadVehicle(p.driveNav,roadTarget,dt,(x,z)=>blocked(this.obstacles,x,z,1.5)||isWater({x,z}),p.tireDamaged?6:12);p.angle=p.driveNav.angle;p.speed=p.driveNav.speed;p.stalled=moved?0:(p.stalled||0)+dt;if(p.stalled>15){p.driving=false;p.carMesh.userData.driver.visible=false;p.mesh.visible=true;p.mesh.position.copy(p.carMesh.position);p.stalled=0;}else p.mesh.position.copy(p.carMesh.position);continue;}
       if(this.car&&!p.carStolen&&roomOf(p.mesh.position)==='outside'&&!isInside(target)&&distance(p.mesh.position,target)>8){const back=p.carMesh.position.clone().sub(p.mesh.position);back.y=0;if(back.length()<3){p.driving=true;p.carMesh.userData.driver.visible=true;p.mesh.visible=false;p.speed=0;p.driveNav=null;continue;}this.moveCop(p,back,dt,7);continue;}
       const officerRoom=roomOf(p.mesh.position),targetRoom=roomOf(target);let walkTarget=target;
       if(officerRoom!==targetRoom){const entering=officerRoom==='outside',room=entering?targetRoom:officerRoom;const bus=room==='bus'?(entering?this.busRide:p.bus):null;const portal=interiorPortal(room,bus?.mesh.position);if(!portal||(room==='bus'&&this.buses.includes(bus)&&!bus.motion.doorsOpen))continue;walkTarget=entering?portal.outside:portal.inside;if(distance(p.mesh.position,walkTarget)<2.8){const destination=entering?portal.inside:portal.outside;p.mesh.position.set(destination.x,0,destination.z);if(room==='bus')p.bus=entering?bus:null;p.route=null;p.routeGoal=null;continue;}}
