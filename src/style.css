@@ -33,3 +33,6 @@
 .vehicle-status{font-size:9px;font-weight:800;letter-spacing:1px;color:#ffdfae;margin-bottom:3px}
 
 .bus-status{position:absolute;top:24%;right:24px;min-width:200px;padding:12px 16px;background:#131823e8;border-left:3px solid #8df4e1;box-shadow:0 6px 24px #0005;pointer-events:none}.bus-status small,.bus-status strong,.bus-status span{display:block}.bus-status small{font-size:9px;letter-spacing:1.3px;color:#8df4e1;font-weight:800}.bus-status strong{font:600 18px Oswald;margin:4px 0}.bus-status span{font-size:10px;color:#e4dce6}.bus-status.hidden{display:none}@media(max-width:700px){.bus-status{right:12px;top:21%;min-width:145px;padding:8px 10px}.bus-status strong{font-size:15px}}
+
+/* Mission conversations stay readable without stopping the simulation. */
+.story-dialogue{position:absolute;left:50%;bottom:29%;transform:translateX(-50%);width:min(560px,75vw);padding:12px 17px;background:#10131de8;border-left:3px solid #ffd46d;box-shadow:0 5px 24px #0007;pointer-events:none;line-height:1.45}.story-dialogue strong{display:block;color:#ffd46d;font:700 11px Manrope,sans-serif;letter-spacing:1.5px;margin-bottom:4px}.story-dialogue span{display:block;font-size:14px;color:#fff;font-weight:600}.objective p{max-width:260px;line-height:1.35}@media(max-width:700px){.story-dialogue{bottom:26%;width:80vw}.story-dialogue span{font-size:12px}}
