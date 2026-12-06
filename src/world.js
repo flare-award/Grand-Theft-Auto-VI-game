@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { segmentBoxFraction } from './projectile.js';
+import { GALLERY_PANEL } from './robberies.js';
 export const STORE_DOOR = { x: 22.5, z: 9.5 };
 export const INSIDE_EXIT = { x: 700, z: 12 };
 export const JEWELS = { x: 700, z: -5 };
@@ -129,6 +130,9 @@ function createReflectionSky(){
   const faces=Array.from({length:6},(_,i)=>{const canvas=document.createElement('canvas');canvas.width=64;canvas.height=64;const c=canvas.getContext('2d'),gradient=c.createLinearGradient(0,0,0,64);gradient.addColorStop(0,i===3?'#456c72':'#75b0d2');gradient.addColorStop(.56,'#d9bdab');gradient.addColorStop(1,'#648c8d');c.fillStyle=gradient;c.fillRect(0,0,64,64);return canvas;});
   const texture=new THREE.CubeTexture(faces);texture.colorSpace=THREE.SRGBColorSpace;texture.needsUpdate=true;return texture;
 }
+function interiorSign(scene,text,x,y,z){
+  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=96;const context=canvas.getContext('2d');context.fillStyle='rgba(18,28,39,.9)';context.fillRect(0,0,512,96);context.fillStyle='#8ff5df';context.fillRect(0,0,9,96);context.font='bold 34px sans-serif';context.textAlign='center';context.textBaseline='middle';context.fillStyle='#ffffff';context.fillText(text,263,48,480);const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;const sign=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));sign.position.set(x,y,z);sign.scale.set(5.5,1.03,1);scene.add(sign);
+}
 export function createWorld(scene){
   const s=new THREE.Group(),obstacles=[];
   box(s,0,-.2,0,420,.3,420,materials.grass);
@@ -196,6 +200,7 @@ export function createWorld(scene){
   box(s,800,-.2,0,34,.3,90,mat(0xb6b8c4));box(s,783,4,0,.5,8,90,mat(0x505973));box(s,817,4,0,.5,8,90,mat(0x505973));box(s,800,4,-45,34,8,.5,mat(0x505973));box(s,800,4,45,34,8,.5,mat(0x505973));box(s,800,8,0,34,.3,90,mat(0x687289));
   for(const [x,z] of [[791,20],[809,0],[791,-20]])box(s,x,3,z,20,6,1,mat(0x45536a));
   for(const p of VAULT_LOOT){box(s,p.x,.9,p.z,5,1.8,3,mat(0x735b7d));box(s,p.x,1.85,p.z,5,.1,3,materials.glass);}
+  box(s,815.7,2,GALLERY_PANEL.z,.3,2.2,2.2,materials.dark);box(s,815.48,2.1,GALLERY_PANEL.z,.1,1.5,1.5,mat(0x65959c));for(let z=-.4;z<=.4;z+=.4)box(s,815.4,1.7,GALLERY_PANEL.z+z,.06,.12,.15,materials.chrome);
   for(let z=-35;z<=35;z+=10)box(s,800,7.7,z,5,.1,.7,mat(0xdfeaff,{emissive:0x8caee8,emissiveIntensity:.7}));
   // A separate passenger cabin lets the player walk while the street bus is moving.
   box(s,1200,-.2,0,9,.3,24,mat(0xa8adb1));box(s,1195.5,2,0,.3,4,24,mat(0x5c6d76));box(s,1204.5,2,0,.3,4,24,mat(0x5c6d76));box(s,1200,2,-12,9,4,.3,mat(0x5c6d76));box(s,1200,2,12,9,4,.3,mat(0x5c6d76));box(s,1200,4,0,9,.2,24,mat(0xc9d1d1));
@@ -203,11 +208,12 @@ export function createWorld(scene){
   for(const x of [1199,1201]){box(s,x,3.65,0,.12,.12,20,materials.chrome);for(const z of [-7,0,7])box(s,x,1.9,z,.1,3.5,.1,materials.chrome);}for(const z of [-7,0,7])for(const x of [1195.7,1204.3])box(s,x,2.7,z,.08,1.3,3.4,mat(0x85a7b2));
   for(const x of [-90,90])for(const z of [-90,90]){box(s,x+11,1.7,z+9,.2,3.4,.2,materials.dark);box(s,x+11,3.5,z+9,5,.2,2,mat(0x63b5b6));box(s,x+11,.7,z+9,3,.3,1,mat(0x7e5f4c));}
   for(const room of EXTRA_ROOMS){const x=room.center;box(s,x,-.2,0,30,.3,30,mat(0xb6a5a6));box(s,x,4,-15,30,8,.4,mat(room.id==='club'?0x3d324f:0xb3a09e));box(s,x-15,4,0,.4,8,30,mat(0x665b66));box(s,x+15,4,0,.4,8,30,mat(0x665b66));box(s,x,4,15,30,8,.4,mat(0x665b66));box(s,x,8,0,30,.3,30,mat(0x8a828f));
-    if(room.id==='armory'){box(s,x,1,-5,10,2,2,mat(0x6a554e));box(s,x,4,-14.6,13,3,.15,mat(0x48575b));for(let a=-5;a<=5;a+=2){box(s,x+a,4,-14.45,1,.2,.15,materials.dark);box(s,x+a+.3,3.8,-14.4,.15,.5,.1,materials.dark);}box(s,x,.08,1,12,.03,8,mat(0x705b57));}
-    if(room.id==='club'){box(s,x,2,-8,8,4,1,mat(0xd6669f,{emissive:0x8c1a62,emissiveIntensity:.6}));box(s,x,4,-10,.3,8,.3,materials.chrome);for(let dx=-6;dx<=6;dx+=3)for(let dz=-3;dz<=6;dz+=3)box(s,x+dx,.04,dz,2.7,.04,2.7,mat((dx+dz)%2?0x64456e:0x3d6475,{emissive:(dx+dz)%2?0x4d174b:0x154053,emissiveIntensity:.35}));for(const dx of [-12,12]){box(s,x+dx,3,0,.16,4,16,mat(0xff6fa7,{emissive:0xff357e,emissiveIntensity:.7}));}}
-    if(room.id==='apartment'){box(s,x,1,-6,9,1.5,6,mat(0xf0ded5));box(s,x,1.9,-6,8,.3,5,mat(0x7d99aa));box(s,x-10,1,4,4,2,2,mat(0x936d72));box(s,x-5,.04,4,8,.04,7,mat(0xc38e8d));box(s,x-5,.6,4,2.5,1.1,1.4,mat(0x8d695a));box(s,x+9,3,-14.6,6,3,.15,mat(0x7b9da9));box(s,x+9,3,-14.48,5.4,2.4,.08,mat(0xaec9cb));box(s,x+9,2.7,-14.4,.1,2.4,.06,materials.chrome);cylinder(s,x-11,1.6,-8,.08,.08,3,materials.chrome);box(s,x-11,3,-8,1,.4,1,mat(0xffe0b0,{emissive:0xf1a75a,emissiveIntensity:.6}));}}
+    if(room.id==='armory'){box(s,x+11,1,-9,2,2,4,mat(0x6a554e));box(s,x+10.9,2.15,-9,1,.3,2,mat(0x93a99c));box(s,x,1,-5,10,2,2,mat(0x6a554e));box(s,x,4,-14.6,13,3,.15,mat(0x48575b));for(let a=-5;a<=5;a+=2){box(s,x+a,4,-14.45,1,.2,.15,materials.dark);box(s,x+a+.3,3.8,-14.4,.15,.5,.1,materials.dark);}box(s,x,.08,1,12,.03,8,mat(0x705b57));}
+    if(room.id==='club'){box(s,x+11,1,5,2,2,5,mat(0x71515f));for(const dz of [-1,0,1])box(s,x+10.85,2.15,5+dz,.3,.3,.3,mat(0x92d8cc));box(s,x,2,-8,8,4,1,mat(0xd6669f,{emissive:0x8c1a62,emissiveIntensity:.6}));box(s,x,4,-10,.3,8,.3,materials.chrome);for(let dx=-6;dx<=6;dx+=3)for(let dz=-3;dz<=6;dz+=3)box(s,x+dx,.04,dz,2.7,.04,2.7,mat((dx+dz)%2?0x64456e:0x3d6475,{emissive:(dx+dz)%2?0x4d174b:0x154053,emissiveIntensity:.35}));for(const dx of [-12,12]){box(s,x+dx,3,0,.16,4,16,mat(0xff6fa7,{emissive:0xff357e,emissiveIntensity:.7}));}}
+    if(room.id==='apartment'){box(s,x+12,2,-8,.5,1.5,2,mat(0xe8e2d9));box(s,x+11.7,2,-8,.1,.8,.2,mat(0xd85b63));box(s,x+11.65,2,-8,.1,.2,.8,mat(0xd85b63));box(s,x,1,-6,9,1.5,6,mat(0xf0ded5));box(s,x,1.9,-6,8,.3,5,mat(0x7d99aa));box(s,x-10,1,4,4,2,2,mat(0x936d72));box(s,x-5,.04,4,8,.04,7,mat(0xc38e8d));box(s,x-5,.6,4,2.5,1.1,1.4,mat(0x8d695a));box(s,x+9,3,-14.6,6,3,.15,mat(0x7b9da9));box(s,x+9,3,-14.48,5.4,2.4,.08,mat(0xaec9cb));box(s,x+9,2.7,-14.4,.1,2.4,.06,materials.chrome);cylinder(s,x-11,1.6,-8,.08,.08,3,materials.chrome);box(s,x-11,3,-8,1,.4,1,mat(0xffe0b0,{emissive:0xf1a75a,emissiveIntensity:.6}));}}
   const signals=[];for(let x=-180;x<=180;x+=45)for(let z=-180;z<=180;z+=45)for(const [dx,dz,axis] of [[8,8,'z'],[-8,-8,'x']]){box(s,x+dx,2.2,z+dz,.16,4.4,.16,materials.dark);box(s,x+dx,4.6,z+dz,.55,.9,.3,materials.dark);signals.push({x:x+dx,z:z+dz-.17,axis});}
   mergeStatic(s,scene);
+  const galleryPanelLight=new THREE.Mesh(cube,new THREE.MeshBasicMaterial({color:0xff644c}));galleryPanelLight.position.set(815.38,2.5,GALLERY_PANEL.z);galleryPanelLight.scale.set(.08,.25,.25);scene.add(galleryPanelLight);
   const vaultJewels=[];for(const p of VAULT_LOOT){const gem=new THREE.Mesh(new THREE.OctahedronGeometry(.7),mat(0xf7c3ff,{emissive:0x9b3bbb}));gem.position.set(p.x,2.5,p.z);scene.add(gem);vaultJewels.push(gem);}
   const waterMaterial=new THREE.MeshStandardMaterial({color:0x4faab5,metalness:.4,roughness:.3});waterMaterial.onBeforeCompile=shader=>{shader.uniforms.uTime={value:0};shader.vertexShader='uniform float uTime;\n'+shader.vertexShader;shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n transformed.z += sin(position.x * .14 + uTime * 1.2) * .18 + sin(position.y * .1 - uTime) * .12;');waterMaterial.userData.shader=shader;};const water=new THREE.Mesh(new THREE.PlaneGeometry(165,410,50,60),waterMaterial);water.rotation.x=-Math.PI/2;water.position.set(317,-.38,0);scene.add(water);
   const jewels=[];for(let i=0;i<5;i++){const jewel=new THREE.Mesh(new THREE.OctahedronGeometry(.4),mat(0x80f5e8,{emissive:0x208f88}));jewel.position.set(696.8+i*1.6,2.5,-5);scene.add(jewel);jewels.push(jewel);}
@@ -226,8 +232,9 @@ export function createWorld(scene){
 
   const marker=new THREE.Mesh(new THREE.CylinderGeometry(4,4,12,32,1,true),new THREE.MeshBasicMaterial({color:0x74ffe2,transparent:true,opacity:.55,side:THREE.DoubleSide}));scene.add(marker);
   const ring=new THREE.Mesh(new THREE.RingGeometry(3.4,4.2,32),new THREE.MeshBasicMaterial({color:0x95ffeb,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=-5.9;marker.add(ring);
+  interiorSign(scene,'ПАНЕЛЬ ОХРАНЫ',814,4,35);interiorSign(scene,'ПАТРОНЫ · $80',910.8,4,-9);interiorSign(scene,'НАПИТКИ · $20',1010,4,5);interiorSign(scene,'АПТЕЧКА · $100',1111,4,-8);
   const reflectionSky=createReflectionSky();
-  return { obstacles,marker,clouds,reflectionSky,sunDisc:sun,sunGlow,airplane,moon,jewels,vaultJewels,signals,signalLamps,foam,stars,waterMaterial,litWindows:mat(0xd8b479,{emissive:0xffb958,emissiveIntensity:0}) };
+  return { obstacles,marker,clouds,reflectionSky,sunDisc:sun,sunGlow,airplane,moon,jewels,vaultJewels,galleryPanelLight,signals,signalLamps,foam,stars,waterMaterial,litWindows:mat(0xd8b479,{emissive:0xffb958,emissiveIntensity:0}) };
 }
 export function blocked(obstacles,x,z,r=1){
   if(x>1150)return x<1196+r||x>1204-r||z< -11+r||z>11-r;
