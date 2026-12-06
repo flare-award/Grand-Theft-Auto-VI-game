@@ -18,6 +18,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - name: Verify packaged renderer in Electron
+        shell: pwsh
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & node_modules/.bin/electron.cmd tests/electron-check.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows installer
         shell: pwsh
         run: |

@@ -39,12 +39,21 @@ test('timeout and cancellation preserve mission and retry clears transient state
   begin(m,1000);assert.equal(m.initialLoot,1000);assert.equal(m.stage,0);assert.equal(m.cancel(),true);assert.equal(m.index,1);assert.equal(m.cancel(),false);
 });
 test('cutscene also finishes naturally without skipping',()=>{const m=new MissionManager();m.start(2500);assert.equal(m.update(CINEMATIC_DURATION,false,ctx()),'started');});
-test('meeting places and helipad are accessible in the existing world',async()=>{
-  const {blocked,interiorGrid,roomOf,JEWELS}=await import('../src/world.js');
+test('meeting places and the shop are reachable with actual world obstacles',async()=>{
+  const THREE=await import('three');const {createWorld,blocked,lineBlocked,isWater,interiorGrid,roomOf,JEWELS}=await import('../src/world.js');
   const {findFootRoute}=await import('../src/police-ai.js');
+  const gradient={addColorStop(){}};const context={createLinearGradient:()=>gradient,createRadialGradient:()=>gradient,fillRect(){},fillText(){}};
+  const original=globalThis.document;let obstacles;
+  try{globalThis.document={createElement:()=>({getContext:()=>context})};obstacles=createWorld(new THREE.Scene()).obstacles;}finally{if(original===undefined)delete globalThis.document;else globalThis.document=original;}
+  assert.ok(obstacles.length>0);
   for(const mission of MISSIONS)for(const stage of mission.stages){
-    if(stage.kind==='action')assert.equal(blocked([],stage.point.x,stage.point.z,.45),false,`${mission.title}: ${stage.text}`);
+    if(stage.kind!=='action')continue;
+    assert.equal(blocked(obstacles,stage.point.x,stage.point.z,.45),false,`${mission.title}: ${stage.text}`);
+    const start=stage.point.x>=400?{x:405,z:0}:{x:0,z:0};
+    const route=findFootRoute(start,stage.point,(x,z)=>blocked(obstacles,x,z,.45)||isWater({x,z}));
+    assert.ok(route.length>1,`${mission.title}: no path to ${stage.text}`);
+    assert.equal(lineBlocked(obstacles,route.at(-2),route.at(-1)),false,`${mission.title}: destination approach blocked`);
   }
-  const route=findFootRoute({x:700,z:10},{x:700,z:-2.5},(x,z)=>roomOf({x,z})!=='shop'||blocked([],x,z,.4),interiorGrid('shop'));
+  const route=findFootRoute({x:700,z:10},{x:700,z:-2.5},(x,z)=>roomOf({x,z})!=='shop'||blocked(obstacles,x,z,.4),interiorGrid('shop'));
   assert.ok(route.length>0);assert.ok(Math.hypot(route.at(-1).x-JEWELS.x,route.at(-1).z-JEWELS.z)<5);
 });
