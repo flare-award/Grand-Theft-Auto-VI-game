@@ -44,3 +44,14 @@ export function stepSearchTimer(remaining, dt, observed) {
   if (observed) return 180;
   return Math.max(0, remaining - Math.max(0, dt));
 }
+
+/** Deterministic, distinct search sectors around the last reported location. */
+export function searchWaypoint(origin, slot, step, isAllowed) {
+  for (let attempt=0; attempt<16; attempt++) {
+    const index=(step+attempt)%16, angle=((index%8)+slot*2)*Math.PI/4;
+    const radius=index<8?6:12;
+    const point={x:origin.x+Math.cos(angle)*radius,y:origin.y??0,z:origin.z+Math.sin(angle)*radius};
+    if(isAllowed(point))return point;
+  }
+  return null;
+}

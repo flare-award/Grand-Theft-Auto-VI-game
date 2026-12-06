@@ -45,3 +45,12 @@ test('both driving and foot officers observe only visible nearby suspects', asyn
   cop.mesh.position={x:6,y:0,z:-2};assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},opt),true);
   cop.alive=false;assert.equal(officerSeesTarget(cop,{x:5,y:0,z:-2},opt),false);
 });
+
+test('search sectors are distinct, bounded, and skip blocked points',async()=>{
+  const {searchWaypoint}=await import('../src/police-ai.js');
+  const origin={x:10,y:0,z:20};
+  const first=searchWaypoint(origin,0,0,()=>true),second=searchWaypoint(origin,1,0,()=>true);
+  assert.notDeepEqual(first,second);assert.equal(Math.hypot(first.x-origin.x,first.z-origin.z),6);
+  const next=searchWaypoint(origin,0,0,p=>Math.abs(p.x-first.x)>.01||Math.abs(p.z-first.z)>.01);
+  assert.notDeepEqual(first,next);assert.equal(searchWaypoint(origin,0,0,()=>false),null);
+});

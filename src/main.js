@@ -8,7 +8,7 @@ import { WorldMap3D } from './map3d.js';
 import { CharacterPreview } from './editor.js';
 import { BUS_ROUTES, createBusMotion, stepBus, createSeatChallenge, seatChallengePhase, seatChallengeSuccess, createFareState, stepFare } from './buses.js';
 import { roofHeight, stepFall, helicopterLandingHeight } from './flight.js';
-import { findFootRoute, segmentHitsCircle, officerSeesTarget, stepSearchTimer } from './police-ai.js';
+import { findFootRoute, segmentHitsCircle, officerSeesTarget, stepSearchTimer, searchWaypoint } from './police-ai.js';
 import { createRagdoll, stepRagdoll, applyRagdollImpulse, createRagdollRecovery, stepRagdollRecovery } from './ragdoll.js';
 import { createPlayerDown, stepPlayerDown } from './player-down.js';
 import { stepRoadVehicle } from './road-navigation.js';
@@ -171,7 +171,7 @@ class Game {
       const bus=this.busRide;
       if(this.seated){this.seated=false;toast('Ты встал с места');return;}
       if(this.seatChallenge){const challenge=this.seatChallenge;if(seatChallengeSuccess(challenge)&&challenge.passenger.alive&&challenge.passenger.sitting){challenge.passenger.sitting=false;challenge.passenger.panic=8;challenge.passenger.mesh.position.y=0;this.player.position.set(challenge.passenger.mesh.position.x,0,challenge.passenger.mesh.position.z);this.seated=true;toast('Место свободно · E — встать');}else toast('Не получилось занять место');this.seatChallenge=null;show(ui['robbery-progress'],false);return;}
-      if(distance(p,{x:1200,z:10})<4){if(!bus.motion.doorsOpen){toast('Дождись остановки автобуса');return;}this.busRide=null;this.busFare=null;this.setBusInteriorVisibility(null);this.seatChallenge=null;this.seated=false;this.transitionPlayer(bus.mesh.position.x+5,0,bus.mesh.position.z);this.snapCamera();toast('Ты вышел из автобуса');return;}
+      if(distance(p,{x:1200,z:10})<4){if(!bus.motion.doorsOpen){toast('Дождись остановки автобуса');return;}this.transitionPlayer(bus.mesh.position.x+5,0,bus.mesh.position.z);this.busRide=null;this.busFare=null;this.setBusInteriorVisibility(null);this.seatChallenge=null;this.seated=false;this.snapCamera();toast('Ты вышел из автобуса');return;}
       if(distance(p,{x:1200,z:-9})<4){this.busRide=null;this.busFare=null;bus.mesh.userData.doors.position.z=1.9;this.player.position.copy(bus.mesh.position);this.player.visible=false;this.cars.push({mesh:bus.mesh,angle:bus.motion.angle,speed:bus.motion.speed,health:250,kind:'bus',traffic:false});this.buses=this.buses.filter(b=>b!==bus);this.cancelReload();this.updateAmmo();this.car=this.cars.at(-1);this.car.physics=createVehicleState(bus.mesh.position.x,bus.mesh.position.z,bus.motion.angle);this.car.accumulator=0;this.yaw=bus.motion.angle;show(ui['vehicle-info']);for(const passenger of this.people.filter(q=>q.ownerBus===bus)){this.evacuateBusPassenger(passenger,bus);if(passenger.alive)passenger.panic=20;}const driver=this.addPerson(bus.mesh.position.x+3,bus.mesh.position.z+3,0x598a9d);driver.panic=20;this.witnessCrime(this.player.position,2);toast('Автобус угнан');return;}
       const passenger=this.people.find(q=>q.busPassenger&&q.ownerBus===bus&&q.sitting&&q.alive&&distance(q.mesh.position,p)<2.6);if(passenger){this.seatChallenge={...createSeatChallenge(),passenger};toast('Нажми E, когда индикатор окажется в центре');return;}
     }
@@ -200,7 +200,8 @@ class Game {
   updateHud(){ui.wanted.textContent='★'.repeat(this.wanted);show(ui.wanted,this.wanted>0);show(ui['wanted-status'],this.wanted>0);ui.cash.textContent=`$ ${this.money.toLocaleString('ru-RU')}`;ui['health-bar'].style.width=`${this.health}%`;ui['health-num'].textContent=Math.ceil(this.health);ui['stamina-bar'].style.width=`${this.stamina}%`;document.querySelector('.map-wrap').classList.toggle('alert',this.wanted>0);}
   rememberPoliceLocation(location,inCar=false){this.lastPoliceSighting={x:location.x,y:location.y??0,z:location.z};this.lastPoliceBus=roomOf(location)==='bus'?this.busRide:null;this.lastPoliceInCar=inCar;}
   reportCrime(level=1,location=null){this.wanted=nextWanted(this.wanted,level);this.crimeTimer=180;this.rememberPoliceLocation(location||this.car?.mesh.position||this.heli?.mesh.position||this.player.position,!location&&!!this.car);this.policeTimer=0;this.dispatchDelay=Math.max(this.dispatchDelay,7);this.updateHud();toast('Вызвана полиция. Патруль уже в пути');}
-  notePoliceTransition(from,to){if(this.wanted&&!this.hiding&&this.police.some(p=>!p.knockdown&&officerSeesTarget(p,from,{roomOf,lineBlocked:(a,b)=>lineBlocked(this.obstacles,a,b)}))){this.rememberPoliceLocation(to);this.crimeTimer=180;}}
+  policeSees(p,target){return (roomOf(target)!=='bus'||!!this.busRide&&p.bus===this.busRide)&&officerSeesTarget(p,target,{hidden:this.hiding,roomOf,lineBlocked:(a,b)=>lineBlocked(this.obstacles,a,b)});}
+  notePoliceTransition(from,to){if(this.wanted&&this.police.some(p=>!p.knockdown&&this.policeSees(p,from))){this.rememberPoliceLocation(to);this.crimeTimer=180;}}
   transitionPlayer(x,y,z){const from=this.player.position.clone();this.player.position.set(x,y,z);this.notePoliceTransition(from,this.player.position);}
   witnessCrime(pos,level=1){let found=false;for(const p of this.people){if(!p.alive||p.knockdown||!p.mesh.visible||Math.abs(p.mesh.position.y-(pos.y??0))>=3||distance(p.mesh.position,pos)>25||lineBlocked(this.obstacles,p.mesh.position,pos))continue;p.panic=20;if(!this.wanted&&beginWitnessCall(p,level,rand(2,5),pos))found=true;}if(found)toast('Очевидцы в панике — кто-то звонит в полицию');}
   damagePlayer(amount,source){if(this.playerDown||!Number.isFinite(amount)||amount<=0)return;this.health=Math.max(0,this.health-amount);this.playerHitReaction=.35;this.playerHitDirection=hitDirection(this.player.position,source,this.player.rotation.y);if(!this.car&&!this.heli&&!this.hiding&&this.player.visible){this.spawnBlood(this.player.position,source,amount);this.player.userData.torso.rotation.z=hitReactionAngle(.22,this.playerHitDirection);}const flash=$('damage-flash');flash.classList.add('hit');clearTimeout(this.hitFlashTimer);this.hitFlashTimer=setTimeout(()=>flash.classList.remove('hit'),180);this.updateHud();if(this.health<=0)this.beginPlayerDown(amount,source,true);else if(amount>=35&&!this.car&&!this.heli&&!this.hiding&&this.player.visible&&!this.fall&&this.jumpY<.1&&!isWater(this.player.position))this.beginPlayerDown(amount,source,false);}
@@ -610,23 +611,67 @@ class Game {
   updateRagdoll(person,dt){if(!person.ragdoll?.active)return;stepRagdoll(person.ragdoll,dt,(x,z,y)=>this.blockedAtHeight(x,z,.1,y),(x,z,previousY)=>{if(isInside({x,z}))return 0;const roof=roofHeight(this.obstacles,x,z);return roof>0&&previousY>=roof+.1?roof:0;});drawRagdoll(person.mesh,person.ragdollVisual,person.ragdoll.points);}
   exteriorPosition(location,body=null){if(!isInside(location))return location;const bus=body?.bodyBus||this.busRide;return interiorPortal(roomOf(location),bus?.mesh.position)?.outside||null;}
   callService(type,body=null){
-    const location=body?.mesh.position||this.car?.mesh.position||this.heli?.mesh.position||this.player.position,target=this.exteriorPosition(location,body);if(!target){toast('Служба не может определить адрес');return false;}
+    const location=body?.mesh.position||this.car?.mesh.position||this.heli?.mesh.position||this.player.position,target=this.exteriorPosition(location,body);if(!target||(type==='medical'&&!body&&!isInside(location)&&location.y>=3)){toast('Служба не может определить доступный адрес');return false;}
     const spawn={x:target.x>=400?clamp(Math.round((target.x+45)/45)*45,405,540):clamp(Math.round((target.x+90)/45)*45,-180,180),z:clamp(Math.round((target.z+90)/45)*45,-180,180)};
     const mesh=makeEmergencyVehicle(type);mesh.position.set(spawn.x,0,spawn.z);mesh.userData.driver.visible=true;this.scene.add(mesh);
     const medic=makePerson(type==='medical'?0x7bc7ca:type==='fire'?0xe6bb63:0x273f6a,0x303d50);medic.visible=false;this.scene.add(medic);
-    if(body)body.serviceAssigned=true;this.services.push({type,mesh,medic,body,goal:{x:target.x,z:target.z},state:'arriving',speed:0,angle:0,wait:0,load:0});toast('Служба 911 направлена к месту');return true;
+    if(body)body.serviceAssigned=true;this.services.push({type,mesh,medic,body,goal:{x:target.x,z:target.z},patientGoal:type==='medical'&&!body?{x:location.x,y:location.y??0,z:location.z}:null,patientBus:roomOf(location)==='bus'?this.busRide:null,state:'arriving',speed:0,angle:0,wait:0,load:0});toast('Служба 911 направлена к месту');return true;
+  }
+  // Walk between the street and the original call location without teleporting to the patient.
+  moveMedicalResponder(s, destination, dt, t){
+    const from=roomOf(s.medic.position),to=roomOf(destination),bus=s.patientBus;
+    let portal=null,transition=null,goal=destination;
+    if(from!==to){
+      const room=from==='outside'?to:from;
+      if(room==='bus'&&(!bus||!this.buses.includes(bus)))return 'failed';
+      portal=interiorPortal(room,bus?.mesh.position);if(!portal)return 'failed';
+      transition=from==='outside'?'enter':'exit';goal=transition==='enter'?portal.outside:portal.inside;
+    }
+    const len=distance(goal,s.medic.position);
+    if(len<(transition?2.8:2)){
+      if(!transition)return 'arrived';
+      if((from==='bus'||to==='bus')&&!bus.motion.doorsOpen){s.portalWait=(s.portalWait||0)+dt;return s.portalWait>90?'failed':'moving';}
+      const next=transition==='enter'?portal.inside:portal.outside;s.medic.position.set(next.x,0,next.z);s.footRoute=null;s.footGoal=null;s.wait=0;s.portalWait=0;return 'moving';
+    }
+    let next=goal;
+    if(s.footRoute?.length||lineBlocked(this.obstacles,s.medic.position,goal)){
+      const changed=!s.footGoal||distance(s.footGoal,goal)>5;s.footRetry=Math.max(0,(s.footRetry||0)-dt);
+      if(changed||(!s.footRoute?.length&&s.footRetry===0)){
+        s.footRoute=findFootRoute(s.medic.position,goal,(x,z)=>roomOf({x,z})!==from||blocked(this.obstacles,x,z,.4)||(from==='outside'&&isWater({x,z})),interiorGrid(from)||undefined);
+        s.footGoal={x:goal.x,z:goal.z};s.footRetry=1.5;
+      }
+      while(s.footRoute?.length&&distance(s.medic.position,s.footRoute[0])<.01)s.footRoute.shift();next=s.footRoute?.[0]||goal;
+    }
+    const direction=new THREE.Vector3(next.x-s.medic.position.x,0,next.z-s.medic.position.z),before=s.medic.position.clone();
+    this.moveCop({mesh:s.medic},direction,dt,Math.min(3,direction.length()/Math.max(dt,.001)));animatePerson(s.medic,t*7,.8);
+    s.wait=distance(before,s.medic.position)>.001?0:s.wait+dt;
+    return s.wait>12?'failed':'moving';
   }
   updateServices(dt,t){
     const bodies=()=>[...this.people,...this.police].filter(p=>!p.alive);const eligible=p=>!p.serviceAssigned&&p.bodyAge>=60&&(roomOf(p.mesh.position)!=='outside'||p.mesh.position.y<3)&&(roomOf(p.mesh.position)!=='bus'||!!p.bodyBus&&this.buses.includes(p.bodyBus));const waiting=bodies().filter(eligible);
-    if(waiting.length){const existing=this.services.filter(s=>s.type==='medical'&&s.state!=='leaving').length;const needed=Math.max(0,Math.ceil(waiting.length/3)-existing);for(let i=0;i<needed;i++)this.callService('medical',waiting[i*3]);}
+    if(waiting.length){const available=this.services.filter(s=>s.type==='medical'&&s.body&&['arriving','to-body','to-car'].includes(s.state)).reduce((sum,s)=>sum+Math.max(0,2-s.load),0);const needed=Math.ceil(Math.max(0,waiting.length-available)/3);for(let i=0;i<needed;i++)this.callService('medical',waiting[i*3]);}
     for(const s of this.services){
       if(s.state==='arriving'||s.state==='leaving'){
-        const target=s.state==='leaving'?{x:-180,z:-180}:s.body?this.exteriorPosition(s.body.mesh.position,s.body):s.goal;if(!target){if(s.body)s.body.serviceAssigned=false;s.state='done';continue;}if(s.state==='arriving')sound.siren(t);if(s.state==='arriving'&&s.type==='medical'&&s.body&&roomOf(s.body.mesh.position)==='bus'&&!s.body.bodyBus.motion.doorsOpen&&distance(s.mesh.position,target)<9){s.speed=0;s.stalled=0;continue;}
+        const patientBus=s.type==='medical'&&!s.body&&s.patientGoal&&roomOf(s.patientGoal)==='bus'?s.patientBus:null;if(s.state==='arriving'&&patientBus&&!this.buses.includes(patientBus)){s.state='done';continue;}const target=s.state==='leaving'?{x:-180,z:-180}:s.body?this.exteriorPosition(s.body.mesh.position,s.body):patientBus?patientBus.mesh.position:s.goal;if(!target){if(s.body)s.body.serviceAssigned=false;s.state='done';continue;}if(s.state==='arriving')sound.siren(t);const targetBus=s.body&&roomOf(s.body.mesh.position)==='bus'?s.body.bodyBus:patientBus;if(s.state==='arriving'&&s.type==='medical'&&targetBus&&!targetBus.motion.doorsOpen&&distance(s.mesh.position,target)<9){s.speed=0;s.stalled=0;continue;}
         const moved=stepRoadVehicle(s,target,dt,(x,z)=>blocked(this.obstacles,x,z,1.5)||isWater({x,z}),9);s.stalled=moved?0:(s.stalled||0)+dt;
         if(s.stalled>30){if(s.body)s.body.serviceAssigned=false;s.state='done';continue;}
-        if(distance(s.mesh.position,target)<9){if(s.state==='leaving')s.state='done';else if(s.type==='medical'&&s.body){if(roomOf(s.body.mesh.position)==='bus'&&!s.body.bodyBus.motion.doorsOpen){s.stalled=0;continue;}s.state='to-body';s.medic.position.copy(s.mesh.position);s.medic.visible=true;}else if(s.type==='medical'&&!s.body){s.state='treating';s.wait=15;s.treatmentTime=0;s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));s.medic.visible=true;toast('Скорая прибыла: подойдите к медику');}else if(s.type==='fire'&&this.cars.some(car=>car.burning&&distance(car.mesh.position,s.mesh.position)<15)){s.state='extinguishing';s.wait=6;s.medic.visible=true;s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));const fire=this.cars.find(car=>car.burning&&distance(car.mesh.position,s.mesh.position)<15);const points=[s.medic.position.clone().add(new THREE.Vector3(0,1.5,0)),fire.mesh.position.clone().add(new THREE.Vector3(0,1,0))];s.spray=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x8ae7ff}));this.scene.add(s.spray);}else{s.state='waiting';s.wait=8;if(s.type==='police'){s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));s.medic.visible=true;toast('Полиция прибыла на вызов');}}}
-      }else if(s.state==='treating'){s.wait-=dt;const patient=this.car?.mesh.position||this.heli?.mesh.position||this.player.position;const available=!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&!isInside(patient)&&distance(patient,s.medic.position)<14;if(available)s.treatmentTime+=dt;else s.treatmentTime=0;if(s.treatmentTime>=5){this.health=Math.min(100,this.health+50);this.updateHud();toast('Медик оказал помощь');s.medic.visible=false;s.state='leaving';}else if(s.wait<=0){s.medic.visible=false;s.state='leaving';}}
-      else if(s.state==='extinguishing'){s.wait-=dt;animatePerson(s.medic,t*4,.2);if(s.wait<=0){for(const car of this.cars)if(car.burning&&distance(car.mesh.position,s.mesh.position)<15){car.burning=false;if(car.health<=0)car.destroyed=true;if(car.flames){car.mesh.remove(car.flames);car.flames=null;}}s.medic.visible=false;if(s.spray){this.scene.remove(s.spray);s.spray.geometry.dispose();s.spray.material.dispose();s.spray=null;}s.state='leaving';}}
+        if(distance(s.mesh.position,target)<9){if(s.state==='arriving'&&s.type==='medical'&&targetBus&&!targetBus.motion.doorsOpen){s.speed=0;s.stalled=0;continue;}if(s.state==='leaving')s.state='done';else if(s.type==='medical'&&s.body){if(roomOf(s.body.mesh.position)==='bus'&&!s.body.bodyBus.motion.doorsOpen){s.stalled=0;continue;}s.state='to-body';s.medic.position.copy(s.mesh.position);s.medic.visible=true;}else if(s.type==='medical'&&!s.body){s.state='to-patient';s.wait=0;s.medic.position.copy(s.mesh.position);s.medic.visible=true;toast('Скорая прибыла: медик идёт на вызов');}else if(s.type==='fire'&&this.cars.some(car=>car.burning&&roomOf(car.mesh.position)==='outside'&&Math.abs(car.mesh.position.y-s.mesh.position.y)<3&&distance(car.mesh.position,s.mesh.position)<15&&!lineBlocked(this.obstacles,s.mesh.position,car.mesh.position))){s.state='extinguishing';s.wait=6;s.medic.visible=true;s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));s.fire=this.cars.find(car=>car.burning&&roomOf(car.mesh.position)==='outside'&&Math.abs(car.mesh.position.y-s.mesh.position.y)<3&&distance(car.mesh.position,s.mesh.position)<15&&!lineBlocked(this.obstacles,s.medic.position,car.mesh.position));if(!s.fire){s.medic.visible=false;s.state='waiting';s.wait=8;}else{const points=[s.medic.position.clone().add(new THREE.Vector3(0,1.5,0)),s.fire.mesh.position.clone().add(new THREE.Vector3(0,1,0))];s.spray=new THREE.Line(new THREE.BufferGeometry().setFromPoints(points),new THREE.LineBasicMaterial({color:0x8ae7ff}));this.scene.add(s.spray);}}else{s.state='waiting';s.wait=8;if(s.type==='police'){s.medic.position.copy(s.mesh.position).add(new THREE.Vector3(2,0,0));s.medic.visible=true;toast('Полиция прибыла на вызов');}}}
+      }else if(s.state==='to-patient'||s.state==='return-patient'){
+        const going=s.state==='to-patient',result=this.moveMedicalResponder(s,going?s.patientGoal:s.mesh.position,dt,t);
+        if(result==='failed'){s.medic.visible=false;s.state='leaving';}
+        else if(result==='arrived'){
+          if(going){s.state='treating';s.careWait=15;s.treatmentTime=0;toast('Медик на месте: подойдите для помощи');}
+          else{s.medic.visible=false;s.state='leaving';}
+        }
+      }else if(s.state==='treating'){
+        s.careWait-=dt;const patient=this.player.position;
+        const available=!this.playerDown&&!this.car&&!this.heli&&!this.hiding&&roomOf(patient)===roomOf(s.medic.position)&&
+          (roomOf(patient)!=='bus'||this.busRide===s.patientBus)&&Math.abs(patient.y-s.medic.position.y)<3&&distance(patient,s.medic.position)<3&&!lineBlocked(this.obstacles,s.medic.position,patient);
+        if(available)s.treatmentTime+=dt;else s.treatmentTime=0;
+        if(s.treatmentTime>=5){this.health=Math.min(100,this.health+50);this.updateHud();toast('Медик оказал помощь');s.state='return-patient';s.footRoute=null;s.footGoal=null;s.wait=0;}
+        else if(s.careWait<=0){s.state='return-patient';s.footRoute=null;s.footGoal=null;s.wait=0;}
+      }
+      else if(s.state==='extinguishing'){const fire=s.fire,reachable=fire&&this.cars.includes(fire)&&fire.burning&&roomOf(fire.mesh.position)==='outside'&&Math.abs(fire.mesh.position.y-s.medic.position.y)<3&&distance(fire.mesh.position,s.medic.position)<15&&!lineBlocked(this.obstacles,s.medic.position,fire.mesh.position);if(reachable){s.wait-=dt;animatePerson(s.medic,t*4,.2);const pos=s.spray.geometry.attributes.position;pos.setXYZ(1,fire.mesh.position.x,fire.mesh.position.y+1,fire.mesh.position.z);pos.needsUpdate=true;}if(!reachable||s.wait<=0){if(reachable&&s.wait<=0){fire.burning=false;if(fire.health<=0)fire.destroyed=true;if(fire.flames){fire.mesh.remove(fire.flames);fire.flames=null;}}s.medic.visible=false;if(s.spray){this.scene.remove(s.spray);s.spray.geometry.dispose();s.spray.material.dispose();s.spray=null;}s.fire=null;s.state='leaving';}}
       else if(s.state==='waiting'){s.wait-=dt;if(s.wait<=0){s.medic.visible=false;s.state='leaving';}}
       else if(s.state==='to-body'||s.state==='to-car'){
         if(!s.body||s.body.alive||!bodies().includes(s.body)){s.state='leaving';s.medic.visible=false;continue;}
@@ -654,12 +699,13 @@ class Game {
   }
   updateDogs(dt){for(const dog of this.dogs){const target=dog.owner.mesh.position,d=target.clone().sub(dog.mesh.position);d.y=0;const len=d.length();if(len>2&&dog.owner.alive){d.normalize();dog.mesh.position.addScaledVector(d,Math.min(len-1.5,dt*3));dog.mesh.rotation.y=Math.atan2(-d.x,-d.z);}}}
   spawnPolice(pos){const outside=this.exteriorPosition(pos,{bodyBus:this.lastPoliceBus})||pos;const spawn={x:outside.x>=400?clamp(Math.round((outside.x+rand(-45,45))/45)*45+3,408,543):clamp(Math.round((outside.x+rand(-45,45))/45)*45+3,-183,183),z:clamp(Math.round((outside.z+rand(-45,45))/45)*45+3,-183,183)};
-    const mesh=makePerson(this.wanted>=5?0x18202b:0x273f6a,0x283a53),carMesh=makeCar(0xe7e8e7,true);carMesh.userData.driver.visible=true;mesh.position.set(spawn.x,0,spawn.z);carMesh.position.copy(mesh.position);mesh.visible=false;carMesh.visible=true;this.scene.add(mesh,carMesh);this.police.push({mesh,carMesh,alive:true,health:this.wanted>=5?240:140,driving:true,angle:0,speed:0,attackCooldown:rand(.5,2)});}
+    const mesh=makePerson(this.wanted>=5?0x18202b:0x273f6a,0x283a53),carMesh=makeCar(0xe7e8e7,true);carMesh.userData.driver.visible=true;mesh.position.set(spawn.x,0,spawn.z);carMesh.position.copy(mesh.position);mesh.visible=false;carMesh.visible=true;this.scene.add(mesh,carMesh);this.police.push({mesh,carMesh,alive:true,health:this.wanted>=5?240:140,driving:true,angle:0,speed:0,attackCooldown:rand(.5,2),searchSlot:this.police.length});}
   updatePolice(dt,t){
     if(this.alarm>0){this.alarm-=dt;if(this.alarm<=0){this.reportCrime(3,this.alarmLocation);this.alarmLocation=null;}}
     const actualTarget=this.car?.mesh.position||this.heli?.mesh.position||this.player.position;
+    let seen=false;
     if(this.wanted>0){
-      const seen=this.police.some(p=>!p.knockdown&&officerSeesTarget(p,actualTarget,{hidden:this.hiding,roomOf,lineBlocked:(a,b)=>lineBlocked(this.obstacles,a,b)}));
+      seen=this.police.some(p=>!p.knockdown&&this.policeSees(p,actualTarget));
       if(seen)this.rememberPoliceLocation(actualTarget,!!this.car);
       this.crimeTimer=stepSearchTimer(this.crimeTimer,dt,seen);
       this.dispatchDelay=Math.max(0,this.dispatchDelay-dt);this.policeTimer-=dt;
@@ -671,10 +717,21 @@ class Game {
     let closeOfficer=false;for(const p of this.police){if(!p.alive){p.corpseTime=p.serviceAssigned?Math.max(120,p.corpseTime):p.corpseTime-dt;p.bodyAge=(p.bodyAge||0)+dt;this.updateRagdoll(p,dt);continue;}decayRecentImpact(p,dt);if(p.knockdown){this.updatePersonKnockdown(p,dt);continue;}p.knockdownCooldown=Math.max(0,(p.knockdownCooldown||0)-dt);this.updateHitReaction(p,dt);if(p.hitReaction>0&&!p.driving){animatePerson(p.mesh,0,0);continue;}
       if(p.driving){const roadTarget=this.exteriorPosition(target,{bodyBus:this.lastPoliceBus})||p.carMesh.position,len=distance(p.carMesh.position,roadTarget);if((!this.lastPoliceInCar&&len<12)||len<5){p.driving=false;p.carMesh.userData.driver.visible=false;p.mesh.visible=true;p.mesh.position.copy(p.carMesh.position);p.mesh.position.x+=2;continue;}
         p.driveNav||={mesh:p.carMesh,angle:p.angle,speed:p.speed};p.driveNav.mesh=p.carMesh;const moved=stepRoadVehicle(p.driveNav,roadTarget,dt,(x,z)=>blocked(this.obstacles,x,z,1.5)||isWater({x,z}),p.tireDamaged?6:12);p.angle=p.driveNav.angle;p.speed=p.driveNav.speed;p.stalled=moved?0:(p.stalled||0)+dt;if(p.stalled>15){p.driving=false;p.carMesh.userData.driver.visible=false;p.mesh.visible=true;p.mesh.position.copy(p.carMesh.position);p.stalled=0;}else p.mesh.position.copy(p.carMesh.position);continue;}
-      if(this.lastPoliceInCar&&!p.carStolen&&roomOf(p.mesh.position)==='outside'&&!isInside(target)&&distance(p.mesh.position,target)>8){const back=p.carMesh.position.clone().sub(p.mesh.position);back.y=0;if(back.length()<3){p.driving=true;p.carMesh.userData.driver.visible=true;p.mesh.visible=false;p.speed=0;p.driveNav=null;continue;}this.moveCop(p,back,dt,7);continue;}
+      if(this.lastPoliceInCar&&!p.searching&&!p.carStolen&&roomOf(p.mesh.position)==='outside'&&!isInside(target)&&distance(p.mesh.position,target)>8){const back=p.carMesh.position.clone().sub(p.mesh.position);back.y=0;if(back.length()<3){p.driving=true;p.carMesh.userData.driver.visible=true;p.mesh.visible=false;p.speed=0;p.driveNav=null;continue;}this.moveCop(p,back,dt,7);continue;}
       const officerRoom=roomOf(p.mesh.position),targetRoom=roomOf(target);let walkTarget=target;
-      if(officerRoom!==targetRoom){const entering=officerRoom==='outside',room=entering?targetRoom:officerRoom;const bus=room==='bus'?(entering?(this.lastPoliceSighting?this.lastPoliceBus:this.busRide):p.bus):null;const portal=interiorPortal(room,bus?.mesh.position);if(!portal||(room==='bus'&&this.buses.includes(bus)&&!bus.motion.doorsOpen))continue;walkTarget=entering?portal.outside:portal.inside;if(distance(p.mesh.position,walkTarget)<2.8){const destination=entering?portal.inside:portal.outside;p.mesh.position.set(destination.x,0,destination.z);if(room==='bus')p.bus=entering?bus:null;p.route=null;p.routeGoal=null;continue;}}
-      const d=new THREE.Vector3(walkTarget.x-p.mesh.position.x,0,walkTarget.z-p.mesh.position.z);const len=d.length(),actualDistance=distance(p.mesh.position,actualTarget),visible=officerSeesTarget(p,actualTarget,{hidden:this.hiding,roomOf,lineBlocked:(a,b)=>lineBlocked(this.obstacles,a,b)});
+      if(seen||!this.lastPoliceSighting||!p.searchOrigin||roomOf(p.searchOrigin)!==targetRoom||distance(p.searchOrigin,target)>3){
+        if(p.searching)p.route=null;p.searching=false;p.searchOrigin={x:target.x,y:target.y??0,z:target.z};p.searchGoal=null;p.searchStep=0;p.searchWait=0;p.searchTravel=0;
+      }
+      if(!seen&&this.lastPoliceSighting&&officerRoom===targetRoom){
+        if(!p.searching&&distance(p.mesh.position,target)<2.5){p.searching=true;p.searchWait=1.5;p.route=null;}
+        if(p.searching){
+          if(p.searchGoal&&(distance(p.mesh.position,p.searchGoal)<1.5||p.searchTravel>25)){p.searchGoal=null;p.searchWait=1.5;p.route=null;}
+          if(!p.searchGoal){p.searchWait=Math.max(0,p.searchWait-dt);if(p.searchWait===0){p.searchGoal=searchWaypoint(p.searchOrigin,p.searchSlot||0,p.searchStep++,(q)=>roomOf(q)===targetRoom&&!this.pedestrianBlocked(p.mesh.position,q.x,q.z)&&!(targetRoom==='outside'&&isWater(q)));p.searchTravel=0;}}
+          if(p.searchGoal){walkTarget=p.searchGoal;p.searchTravel+=dt;}else walkTarget=p.mesh.position;
+        }
+      }
+      if(officerRoom!==targetRoom||(officerRoom==='bus'&&p.bus!==(this.lastPoliceSighting?this.lastPoliceBus:this.busRide))){const entering=officerRoom==='outside',room=entering?targetRoom:officerRoom;const bus=room==='bus'?(entering?(this.lastPoliceSighting?this.lastPoliceBus:this.busRide):p.bus):null;const portal=interiorPortal(room,bus?.mesh.position);if(!portal||(room==='bus'&&this.buses.includes(bus)&&!bus.motion.doorsOpen))continue;walkTarget=entering?portal.outside:portal.inside;if(distance(p.mesh.position,walkTarget)<2.8){const destination=entering?portal.inside:portal.outside;p.mesh.position.set(destination.x,0,destination.z);if(room==='bus')p.bus=entering?bus:null;p.route=null;p.routeGoal=null;continue;}}
+      const d=new THREE.Vector3(walkTarget.x-p.mesh.position.x,0,walkTarget.z-p.mesh.position.z);const len=d.length(),actualDistance=distance(p.mesh.position,actualTarget),visible=this.policeSees(p,actualTarget);
       p.attackCooldown=Math.max(0,p.attackCooldown-dt);
       const covered=[...this.cars,...this.buses,...this.services,...this.police.filter(c=>c.carMesh.visible).map(c=>({mesh:c.carMesh}))].some(c=>c.mesh.visible&&segmentHitsCircle(p.mesh.position,actualTarget,c.mesh.position,c.rental?.6:1.6));
       if(!this.playerDown&&this.wanted>=3&&visible&&!covered&&actualDistance>4&&actualDistance<25&&p.attackCooldown<=0&&this.policeShotWait<=0){p.attackCooldown=rand(1.8,3);this.policeShotWait=.8;if(this.car)this.damageVehicle(this.car,this.wanted>=5?16:9,false);else this.damagePlayer(this.wanted>=5?11:6,p.mesh.position);sound.shot('pistol');}
