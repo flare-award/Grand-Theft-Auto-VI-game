@@ -43,3 +43,18 @@ export function stepTrafficSpeed(speed, cruise, dt, gap = Infinity, acceleration
 export function pedestrianDistance(coordinate, direction, distance, green) {
   return green ? distance : Math.min(distance, stopLineDistance(coordinate, direction, 8));
 }
+
+/** Yield at the line if a perpendicular vehicle is still clearing the junction. */
+export function occupiedJunctionGap(position,forward,vehicles,offset=9){
+  const vertical=Math.abs(forward.z)>Math.abs(forward.x),coord=vertical?position.z:position.x;
+  const direction=vertical?forward.z:forward.x,dist=stopLineDistance(coord,direction,offset);
+  if(dist>25)return Infinity;
+  const center=coord+Math.sign(direction||1)*(dist+offset);
+  for(const vehicle of vehicles){
+    const p=vehicle.position,f=vehicle.forward;if(!p||!f||Math.abs((p.y??0)-(position.y??0))>=3)continue;
+    if((Math.abs(f.z)>Math.abs(f.x))===vertical)continue;
+    if(Math.abs(p.x-(vertical?Math.round(position.x/ROAD_GRID)*ROAD_GRID:center))<8&&
+       Math.abs(p.z-(vertical?center:Math.round(position.z/ROAD_GRID)*ROAD_GRID))<8)return dist;
+  }
+  return Infinity;
+}

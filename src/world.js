@@ -249,7 +249,7 @@ export function makeBus(){
   const wheels={};for(const x of [-1.4,1.4])for(const z of [-2.7,2.7]){const pivot=new THREE.Group();pivot.position.set(x,.5,z);const wheel=cylinder(pivot,0,0,0,.5,.5,.4,materials.tire,12);wheel.rotation.z=Math.PI/2;wheel.userData.isWheel=true;wheel.userData.wheelId=`${z<0?'front':'rear'}-${x<0?'left':'right'}`;wheels[wheel.userData.wheelId]={pivot,wheel,radius:.5};b.add(pivot);}
   const driver=new THREE.Group();box(driver,-.7,1.8,-2.8,.5,.8,.3,mat(0x517d87));box(driver,-.7,2.4,-2.8,.3,.3,.3,materials.skin);b.add(driver);
   const doors=new THREE.Group();doors.position.set(1.5,0,1.9);for(const z of [-.5,.5]){box(doors,0,1.55,z,.08,2.25,.9,mat(0x60737b));box(doors,.05,1.85,z,.04,1.2,.72,materials.glass);}b.add(doors);
-  const passengers=[];for(const [x,z,color] of [[-.8,-.3,0xf18b83],[.8,.4,0x7cb5b0],[-.8,2.5,0xe9c989]]){const p=new THREE.Group();box(p,x,1.6,z,.5,.65,.35,mat(color));box(p,x,2.1,z,.27,.3,.27,materials.skin);b.add(p);passengers.push(p);}
+  const passengers=[];for(const [x,z,color] of [[-.8,-.3,0xf18b83],[.8,.4,0x7cb5b0],[-.8,2.5,0xe9c989],[.8,-1.7,0xb09ad1],[-.8,1.1,0x75b9b2],[.8,2.5,0xe8c27b]]){const p=new THREE.Group();box(p,x,1.6,z,.5,.65,.35,mat(color));box(p,x,2.1,z,.27,.3,.27,materials.skin);b.add(p);p.visible=passengers.length<3;passengers.push(p);}
   b.userData={driver,doors,passengers,frontWheels:[wheels['front-left'].pivot,wheels['front-right'].pivot],wheels,vehicleKind:'bus'};return b;
 }
 

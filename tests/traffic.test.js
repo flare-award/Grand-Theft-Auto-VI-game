@@ -36,3 +36,12 @@ test('pedestrians stop before crossing on red but finish after signal changes',(
 test('pedestrians do not start crossing too late in the green phase',()=>{
   assert.equal(pedestrianMayEnter(true,0),true);assert.equal(pedestrianMayEnter(true,2),true);assert.equal(pedestrianMayEnter(true,2.01),false);assert.equal(pedestrianMayEnter(false,12),true);assert.equal(pedestrianMayEnter(false,22),false);
 });
+
+test('vehicles yield before entering a junction occupied by perpendicular traffic',async()=>{
+  const {occupiedJunctionGap}=await import('../src/traffic.js');
+  const p={x:-20,y:0,z:3},f={x:1,z:0},cross={position:{x:0,y:0,z:3},forward:{x:0,z:1}};
+  assert.equal(occupiedJunctionGap(p,f,[cross]),11);
+  assert.equal(occupiedJunctionGap(p,f,[{...cross,position:{x:0,y:8,z:3}}]),Infinity);
+  assert.equal(occupiedJunctionGap(p,f,[{...cross,forward:{x:1,z:0}}]),Infinity);
+  assert.equal(occupiedJunctionGap({x:-8,y:0,z:3},f,[cross]),Infinity,'already committed traffic clears the crossing');
+});
