@@ -12,3 +12,11 @@ test('witness updates report for a new crime, interruption and cooldown',()=>{
   assert.equal(beginWitnessCall(w,1,2),false);w.reportCooldown=0;
   assert.equal(beginWitnessCall(w,2,2),true);interruptWitnessCall(w);assert.equal(stepWitnessCall(w,4),0);
 });
+
+test('witness stores a snapshot of the reported location and clears it on interruption or completion',()=>{
+  const w={call:0,reportCooldown:0},location={x:4,y:1,z:8};
+  beginWitnessCall(w,1,2,location);location.x=90;assert.deepEqual(w.callLocation,{x:4,y:1,z:8});
+  beginWitnessCall(w,2,2,{x:7,z:9});assert.deepEqual(w.callLocation,{x:7,y:0,z:9});
+  assert.equal(stepWitnessCall(w,2),2);assert.equal(w.callLocation,null);
+  w.reportCooldown=0;beginWitnessCall(w,1,2,location);interruptWitnessCall(w);assert.equal(w.callLocation,null);
+});
