@@ -1,0 +1,18 @@
+// LAN co-op is host-simulated. Validate sizes and finite values before relaying.
+const bounded=(n,a,b)=>typeof n==='number'&&Number.isFinite(n)&&n>=a&&n<=b;
+export function sanitizeScene(value){
+ if(!Array.isArray(value)||value.length>200)return null;
+ const out=[];
+ for(const item of value){
+  if(!item||typeof item!=='object'||!Number.isSafeInteger(item.id)||item.id<1||item.id>10000000||!['person','police','car','police-car','bus','scooter'].includes(item.kind)||!bounded(item.x,-250,1210)||!bounded(item.y,-5,220)||!bounded(item.z,-230,230)||!bounded(item.rotation,-10000,10000))return null;
+  out.push({id:item.id,kind:item.kind,x:item.x,y:item.y,z:item.z,rotation:item.rotation,color:Number.isInteger(item.color)?Math.max(0,Math.min(0xffffff,item.color)):0x88aa99,variant:['sedan','sport','suv'].includes(item.variant)?item.variant:'sedan',alive:item.alive!==false,visible:item.visible!==false});
+ }
+ return out;
+}
+export function normalizeGang(value){if(typeof value!=='string')return null;const code=value.trim().toUpperCase();return code===''?'':/^[A-Z0-9]{3,12}$/.test(code)?code:null;}
+export function canHit(attacker,target,damage){
+ if(!attacker||!target||attacker===target||attacker.world.dead||target.world.dead||!bounded(damage,0.01,100))return false;
+ if(attacker.gang&&attacker.gang===target.gang)return false;
+ const a=attacker.world,b=target.world;
+ return Math.hypot(a.x-b.x,a.z-b.z)<=150&&Math.abs(a.y-b.y)<=25;
+}
