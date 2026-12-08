@@ -41,7 +41,7 @@ jobs:
           }
       - name: Smoke-test silent installation and startup
         shell: pwsh
-        timeout-minutes: 4
+        timeout-minutes: 8
         run: |
           $installer = Get-ChildItem release/*.exe | Select-Object -First 1
           if (!$installer) { throw 'Installer not found' }

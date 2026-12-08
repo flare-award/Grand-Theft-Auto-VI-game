@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {atmosphere} from '../src/environment.js';
-test('daylight, twilight and stars follow a periodic day cycle',()=>{
+test('daylight and twilight follow a periodic cycle without stars',()=>{
   const noon=atmosphere(.25),sunset=atmosphere(.5),night=atmosphere(.75),again=atmosphere(1.25);
   assert.equal(noon.day,1);assert.ok(night.day<.1);assert.ok(sunset.twilight>.99);
-  assert.ok(night.stars>.8&&noon.stars===0);assert.ok(noon.reflection>night.reflection);
+  assert.equal(night.stars,0);assert.equal(noon.stars,0);assert.ok(night.sky.b<.05);assert.ok(noon.reflection>night.reflection);
   assert.ok(Math.abs(noon.sky.b-again.sky.b)<1e-12);
   for(let t=-1;t<2;t+=.01){const f=atmosphere(t);for(const c of Object.values(f.sky))assert.ok(c>=0&&c<=1);}
 });

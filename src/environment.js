@@ -1,11 +1,11 @@
 /** Smooth, deterministic day/night atmosphere. Time is the fraction of a day. */
 export function atmosphere(time){
   const phase=((time%1)+1)%1*Math.PI*2,altitude=Math.sin(phase);
-  const day=Math.min(1,Math.max(.06,(altitude+.12)*1.5));
+  const day=Math.min(1,Math.max(.025,(altitude+.12)*1.5));
   const twilight=Math.max(0,1-Math.abs(altitude)/.32)*(altitude>-.22?1:0);
   return {phase,altitude,day,twilight,
-    sky:{r:.035+.38*day+.20*twilight,g:.055+.58*day+.06*twilight,b:.12+.72*day-.04*twilight},
-    stars:Math.min(1,Math.max(0,(.3-day)*4)),reflection:.06+.24*day};
+    sky:{r:.008+.38*day+.20*twilight,g:.012+.58*day+.06*twilight,b:.026+.72*day-.04*twilight},
+    stars:0,reflection:.025+.24*day};
 }
 
 /** Names shown on the minimap for the game's coarse, separate spaces. */
