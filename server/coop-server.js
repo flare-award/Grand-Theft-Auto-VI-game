@@ -24,5 +24,6 @@ export function createCoopServer({staticDir=resolve('dist')}={}){
  const heartbeat=setInterval(()=>{for(const ws of wss.clients){if(!ws.isAlive){ws.terminate();continue;}ws.isAlive=false;ws.ping();}},30000);
  const limiter=setInterval(()=>{for(const ws of wss.clients){/* reset stored per-connection counters below */ws.emit('rate-reset');}},1000);
  server.on('close',()=>{clearInterval(tick);clearInterval(limiter);clearInterval(heartbeat);for(const ws of wss.clients)ws.terminate();wss.close();});
- return {server,rooms};
+ const shutdown=()=>new Promise(resolve=>{for(const ws of wss.clients)ws.terminate();server.close(()=>resolve());});
+ return {server,rooms,shutdown};
 }

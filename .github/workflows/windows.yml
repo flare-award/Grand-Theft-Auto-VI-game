@@ -50,6 +50,10 @@ jobs:
           if ($install.ExitCode -ne 0) { throw "Installer exited $($install.ExitCode)" }
           $exe = Join-Path $installDir 'Neon Coast.exe'
           if (!(Test-Path $exe)) { throw "Installed application missing: $exe" }
+          $env:NEON_PACKAGED_ASAR = Join-Path $installDir 'resources/app.asar'
+          & node_modules/.bin/electron.cmd tests/electron-check.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Installed LAN host check failed' }
+          Remove-Item Env:NEON_PACKAGED_ASAR
           $game = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 10
           $game.Refresh()

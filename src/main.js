@@ -73,7 +73,28 @@ $('settings-open').onclick=()=>openSettings('menu');$('pause-settings').onclick=
 $('how').onclick=()=>show(ui.controls);$('close-controls').onclick=$('controls-play').onclick=()=>show(ui.controls,false);
 $('exit-game').onclick=()=>{if(window.desktop)window.desktop.quit();else alert('Для выхода закройте вкладку браузера.');};
 function startGame(load=false){sound.start();show(ui.menu,false);show(ui.loading);state='loading';setTimeout(()=>{try{if(!game)game=new Game();game.reset();if(load)game.loadProgress();state='playing';show(ui.loading,false);show(ui.hud);if(!load)toast('Кликни по игре, чтобы захватить мышь');}catch(error){console.error(error);state='menu';show(ui.loading,false);show(ui.menu);alert('Не удалось запустить 3D-графику. Проверьте поддержку WebGL.');}},400);}
-$('coop-open').onclick=()=>{show($('coop-lobby'));$('coop-error').textContent='';};$('coop-lobby-close').onclick=()=>show($('coop-lobby'),false);$('coop-connect').onclick=async()=>{try{const {connectCoop}=await import('./coop/client.js');connectCoop({name:$('coop-name').value,code:$('coop-code').value,url:$('coop-url').value,onJoin:()=>{show($('coop-lobby'),false);show($('menu'),false);},onExit:()=>{show($('menu'));},onError:message=>{$('coop-error').textContent=message;}});}catch(error){$('coop-error').textContent=error.message;}};
+let coopFrom='menu',coopLocal=false,coopBusy=false;
+function setCoopBusy(value){coopBusy=value;for(const id of ['coop-host','coop-connect','coop-lobby-close'])$(id).disabled=value;}
+function openCoop(from){coopFrom=from;show(ui.pause,false);show($('coop-lobby'));$('coop-error').textContent='';}
+function returnFromCoop(){if(coopFrom==='pause'){state='paused';show(ui.hud);show(ui.pause);}else{state='menu';show(ui.menu);}}
+async function stopLocalCoop(){if(coopLocal){coopLocal=false;try{await window.desktop.stopLan();}catch(error){console.error(error);}}}
+$('coop-open').onclick=()=>openCoop('menu');$('pause-coop').onclick=()=>openCoop('pause');
+$('coop-lobby-close').onclick=()=>{if(coopBusy)return;show($('coop-lobby'),false);returnFromCoop();};
+async function startCoop(hosting){
+ if(coopBusy)return;
+ if(!hosting&&!$('coop-code').value.trim()){$('coop-error').textContent='Введите код комнаты от друга';return;}
+ setCoopBusy(true);$('coop-error').textContent='';
+ try{
+  let url=$('coop-url').value,code=$('coop-code').value;
+  if(hosting){code='';if(window.desktop?.startLan){const info=await window.desktop.startLan();coopLocal=true;url=`ws://127.0.0.1:${info.port}/coop-ws`;}else{url='';}}
+  const {connectCoop}=await import('./coop/client.js');
+  connectCoop({name:$('coop-name').value,code,url,localHost:coopLocal,
+   onJoin:()=>{setCoopBusy(false);show($('coop-lobby'),false);show(ui.menu,false);show(ui.pause,false);show(ui.hud,false);state='coop';},
+   onExit:async message=>{await stopLocalCoop();returnFromCoop();if(message){show(ui.pause,false);show($('coop-lobby'));$('coop-error').textContent=message;}},
+   onError:async message=>{await stopLocalCoop();setCoopBusy(false);$('coop-error').textContent=message;}});
+ }catch(error){await stopLocalCoop();setCoopBusy(false);$('coop-error').textContent=error.message||'Не удалось запустить сервер';}
+}
+$('coop-host').onclick=()=>startCoop(true);$('coop-connect').onclick=()=>startCoop(false);
 $('play').onclick=()=>startGame(false);$('load-game').onclick=()=>{try{if(!localStorage.getItem('neon-save')){toast('Сохранений пока нет: отдохни в квартире');return;}}catch{toast('Хранилище недоступно');return;}startGame(true);};
 function pauseGame(){if(state!=='playing')return;state='paused';show($('cancel-mission'),!!game&&game.story.state!=='idle');game?.clearKeys();show(ui['weapon-wheel'],false);show(ui.phone,false);game?.unlock();show(ui.pause);game?.drawWorldMap();}
 function resumeGame(){if(state!=='paused')return;state='playing';show(ui.pause,false);game?.requestLock();}

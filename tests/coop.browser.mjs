@@ -5,7 +5,7 @@ const url=process.env.GAME_URL||'http://localhost:3030/';
 try{
  const pages=[],errors=[];let code;
  for(let i=0;i<4;i++){
-  const p=await browser.newPage();p.on('pageerror',e=>errors.push(e.stack));await p.setViewport({width:800,height:600});await p.goto(url,{waitUntil:'networkidle2',timeout:60000});await p.click('#coop-open');await p.$eval('#coop-name',(e,i)=>e.value=`Друг ${i}`,i);if(code)await p.$eval('#coop-code',(e,v)=>e.value=v,code);await p.click('#coop-connect');
+  const p=await browser.newPage();p.on('pageerror',e=>errors.push(e.stack));await p.setViewport({width:800,height:600});await p.goto(url,{waitUntil:'networkidle2',timeout:60000});await p.click('#coop-open');await p.$eval('#coop-name',(e,i)=>e.value=`Друг ${i}`,i);if(code)await p.$eval('#coop-code',(e,v)=>e.value=v,code);await p.click(code?'#coop-connect':'#coop-host');
   try{await p.waitForSelector('#coop-game:not(.hidden)',{timeout:60000});}catch(e){console.log('join failure',i,await p.$eval('#coop-error',e=>e.textContent));throw e;}
   if(!code)code=(await p.$eval('#coop-code-display',e=>e.textContent)).split(': ')[1];pages.push(p);console.log('joined',i,code);
  }

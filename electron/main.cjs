@@ -1,5 +1,8 @@
 const { app, BrowserWindow, shell, ipcMain } = require('electron');
 const path = require('node:path');
+const {registerLanIpc} = require('./lan-ipc.cjs');
+let mainWindow;
+const lan = registerLanIpc(sender => !!mainWindow && sender === mainWindow.webContents);
 
 function createWindow() {
   const window = new BrowserWindow({
@@ -7,6 +10,8 @@ function createWindow() {
     backgroundColor: '#10101b', title: 'Neon Coast', autoHideMenuBar: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'preload.cjs') }
   });
+  mainWindow = window;
+  window.on('closed', () => { if (mainWindow === window) { mainWindow = null; void lan.stop(); } });
   window.loadFile(path.join(__dirname, '../dist/index.html'));
   window.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);
