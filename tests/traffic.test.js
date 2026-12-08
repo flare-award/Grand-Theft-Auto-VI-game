@@ -45,3 +45,15 @@ test('vehicles yield before entering a junction occupied by perpendicular traffi
   assert.equal(occupiedJunctionGap(p,f,[{...cross,forward:{x:1,z:0}}]),Infinity);
   assert.equal(occupiedJunctionGap({x:-8,y:0,z:3},f,[cross]),Infinity,'already committed traffic clears the crossing');
 });
+
+test('cars in all four directions stop at their own red and clear the junction',()=>{
+ for(const [position,forward,red,green,axis] of [
+   [{x:-35,z:3},{x:1,z:0},0,12,'x'],[{x:35,z:-3},{x:-1,z:0},0,12,'x'],
+   [{x:3,z:35},{x:0,z:-1},12,0,'z'],[{x:-3,z:-35},{x:0,z:1},12,0,'z']]){
+   const p={...position};let speed=10;
+   for(let i=0;i<240;i++){const step=stepTrafficSpeed(speed,10,.05,signalStopDistance(p,forward,red));speed=step.speed;p.x+=forward.x*step.movement;p.z+=forward.z*step.movement;}
+   assert.ok(Math.abs(Math.abs(p[axis])-9)<.01,JSON.stringify({p,forward}));assert.equal(speed,0);
+   for(let i=0;i<100;i++){const step=stepTrafficSpeed(speed,10,.05,signalStopDistance(p,forward,green));speed=step.speed;p.x+=forward.x*step.movement;p.z+=forward.z*step.movement;}
+   assert.ok(p[axis]*forward[axis]>0,JSON.stringify({p,forward}));
+ }
+});

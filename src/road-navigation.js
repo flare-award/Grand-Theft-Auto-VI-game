@@ -19,6 +19,6 @@ export function stepRoadVehicle(vehicle, target, dt, isBlocked, maxSpeed=10) {
   if(isBlocked(nx,nz)){vehicle.speed=0;vehicle.route=null;vehicle.routeRetry=1.5;return false;}
   vehicle.mesh.position.x=nx;vehicle.mesh.position.z=nz;
   const desired=Math.atan2(dx,-dz),difference=Math.atan2(Math.sin(desired-vehicle.angle),Math.cos(desired-vehicle.angle));
-  vehicle.angle+=Math.max(-2*dt,Math.min(2*dt,difference));vehicle.mesh.rotation.y=vehicle.angle;
+  vehicle.angle+=Math.max(-2*dt,Math.min(2*dt,difference));vehicle.mesh.rotation.y=-vehicle.angle;
   return true;
 }

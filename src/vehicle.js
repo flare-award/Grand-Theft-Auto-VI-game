@@ -19,7 +19,7 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   let forward = s.vx*fX + s.vz*fZ, lateral = s.vx*rX + s.vz*rZ;
   const gas = clamp(input.throttle || 0, 0, 1), requestedBrake = clamp(input.brake || 0, 0, 1);
   // Reverse is selected only after the car has almost stopped. Pressing the opposite pedal brakes first.
-  let desiredGear = input.reverse ? -1 : 1;
+  let desiredGear = gas > 0 ? (input.reverse ? -1 : 1) : s.gear;
   let braking = requestedBrake;
   if (desiredGear !== s.gear) {
     if (Math.abs(forward) < .4) s.gear = desiredGear;
@@ -36,7 +36,9 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   const signedBrake=Math.abs(forward)>.02?Math.sign(forward)*brakeForce:0;
   const longitudinal=clamp(s.gear*engine-signedBrake,-maxGrip,maxGrip);
   const acceleration=longitudinal-(Math.abs(forward)>.02?Math.sign(forward)*drag:0);
-  const sideGrip=lateralGripBudget(maxGrip,longitudinal);
+  // Steering assistance is independent of full-throttle acceleration: otherwise
+  // the friction circle can remove all cornering grip while W is held.
+  const sideGrip=maxGrip;
   let nextForward=forward+acceleration*dt;
   if (forward*nextForward<0 && (braking || input.handbrake || !gas)) nextForward=0;
   // If the vehicle is already above a newly reduced limit (e.g. a puncture),
@@ -44,13 +46,13 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   if(nextForward>config.topSpeed)nextForward=Math.max(config.topSpeed,nextForward-2*dt);
   else if(nextForward< -config.reverseSpeed)nextForward=Math.min(-config.reverseSpeed,nextForward+2*dt);
   const speed=Math.abs(nextForward);
-  const maxAngle=.55/(1+speed/18); // physical front wheel angle decreases at speed
+  const maxAngle=.4/(1+speed/15); // physical front wheel angle decreases at speed
   s.wheelAngle=s.steer*maxAngle;
   const requestedYaw=nextForward/config.wheelbase*Math.tan(s.wheelAngle);
-  const lateralLimit=sideGrip/Math.max(speed,1);
+  const lateralLimit=Math.min(.85,sideGrip/Math.max(speed,1));
   const brakeSteerFactor=1-.3*s.brake;
   const targetYaw=clamp(requestedYaw,-lateralLimit,lateralLimit)*brakeSteerFactor;
-  s.yawRate=approach(s.yawRate,targetYaw,(input.handbrake?1.5:3.8)*dt);
+  s.yawRate=approach(s.yawRate,targetYaw,(input.handbrake?2:5)*dt);
   if(speed<.08) s.yawRate=approach(s.yawRate,0,6*dt);
   const rotation=s.yawRate*dt;
   s.yaw += rotation;
@@ -58,7 +60,11 @@ export function stepVehicle(s, input, dt = VEHICLE_STEP, surfaceGrip = 1, config
   // A lower-grip surface cannot instantly align velocity with the chassis.
   const rotatedForward=nextForward*Math.cos(rotation)+lateral*Math.sin(rotation);
   lateral=-nextForward*Math.sin(rotation)+lateral*Math.cos(rotation);
-  lateral=approach(lateral,0,sideGrip*(input.handbrake?.35:1)*dt);
+  // Arcade-stable traction: follow the nose during ordinary turns, while a
+  // handbrake or poor surface permits some slip. Avoid a 90-degree drift
+  // when accelerating and steering at the same time.
+  const alignment=(input.handbrake?1.8:10)*Math.max(.35,Math.min(1,grip));
+  lateral*=Math.exp(-alignment*dt);
   const nfX=Math.sin(s.yaw),nfZ=-Math.cos(s.yaw),nrX=Math.cos(s.yaw),nrZ=Math.sin(s.yaw);
   s.vx=nfX*rotatedForward+nrX*lateral;s.vz=nfZ*rotatedForward+nrZ*lateral;
   s.x+=s.vx*dt;s.z+=s.vz*dt;s.speed=rotatedForward;

@@ -1,6 +1,6 @@
 {
   "name": "neon-coast",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "An original open-world action sandbox inspired by the neon coast.",
   "author": "Neon Coast Studio",
   "private": true,
@@ -12,7 +12,8 @@
     "test": "node --test tests/*.test.js",
     "desktop": "npm run build && electron .",
     "dist:win": "npm run build && electron-builder --win nsis --publish never",
-    "test:browser": "node tests/browser.smoke.mjs"
+    "test:browser": "node tests/browser.smoke.mjs",
+    "test:driving": "node tests/drive.browser.mjs"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.3.0",

@@ -2,10 +2,11 @@ import { stepTrafficSpeed } from './traffic.js';
 // Stops are on straight road segments; corners are waypoints, not 20-second stops.
 function loop(left,right,top,bottom) {
   const middleX=(left+right)/2+22.5,middleZ=(top+bottom)/2+22.5;
-  return [{x:middleX,z:top,stop:true},{x:right,z:top,stop:false},
-    {x:right,z:middleZ,stop:true},{x:right,z:bottom,stop:false},
-    {x:middleX,z:bottom,stop:true},{x:left,z:bottom,stop:false},
-    {x:left,z:middleZ,stop:true},{x:left,z:top,stop:false}];
+  // Right-hand lanes, not the centre of the street: east/south/west/north.
+  return [{x:middleX,z:top+3,stop:true},{x:right-3,z:top+3,stop:false},
+    {x:right-3,z:middleZ,stop:true},{x:right-3,z:bottom-3,stop:false},
+    {x:middleX,z:bottom-3,stop:true},{x:left+3,z:bottom-3,stop:false},
+    {x:left+3,z:middleZ,stop:true},{x:left+3,z:top+3,stop:false}];
 }
 export const BUS_ROUTES=[loop(-90,90,-90,90),loop(-135,45,-45,135),loop(-45,135,-135,45)];
 export const BUS_DWELL=20, DOOR_TIME=1.5;
@@ -31,13 +32,16 @@ export function stepBus(bus,route,dt,hold=false,gap=Infinity){
   if(bus.dwell>0){bus.dwell=Math.max(0,bus.dwell-Math.max(0,dt));bus.speed=0;const opening=bus.initialStop?1:Math.min(1,(BUS_DWELL-bus.dwell)/DOOR_TIME);bus.doorProgress=Math.max(0,Math.min(opening,bus.dwell/DOOR_TIME));bus.doorsOpen=bus.doorProgress>=.999;return bus;}
   const target=route[bus.target],dx=target.x-bus.x,dz=target.z-bus.z,len=Math.hypot(dx,dz);
   if(len<.05){bus.x=target.x;bus.z=target.z;bus.target=(bus.target+1)%route.length;
-    if(target.stop!==false){bus.dwell=BUS_DWELL;bus.speed=0;bus.doorProgress=0;bus.initialStop=false;bus.doorsOpen=false;}else bus.doorsOpen=false;
+    bus.speed=0;if(target.stop!==false){bus.dwell=BUS_DWELL;bus.speed=0;bus.doorProgress=0;bus.initialStop=false;bus.doorsOpen=false;}else bus.doorsOpen=false;
     return bus;}
-  const stopAtWaypoint=target.stop!==false?len:Infinity;
-  const cornerLimit=target.stop===false?Math.min(9,Math.sqrt(2*5*len+4)):9;
-  const step=stepTrafficSpeed(bus.speed,hold?0:cornerLimit,dt,Math.min(stopAtWaypoint,gap),2,5);
+  const desiredAngle=Math.atan2(dx,-dz),turn=Math.atan2(Math.sin(desiredAngle-bus.angle),Math.cos(desiredAngle-bus.angle));
+  // Complete the change of heading before accelerating into a new street.
+  // Previously the bus slid sideways after each corner while the mesh caught up.
+  if(Math.abs(turn)>.15){bus.angle+=Math.max(-2.5*dt,Math.min(2.5*dt,turn));bus.speed=0;bus.doorProgress=0;bus.doorsOpen=false;return bus;}
+  bus.angle=desiredAngle;
+  const step=stepTrafficSpeed(bus.speed,hold?0:9,dt,Math.min(len,gap),2,5);
   bus.speed=step.speed;const travel=Math.min(len,step.movement);bus.x+=dx/len*travel;bus.z+=dz/len*travel;
-  const desiredAngle=Math.atan2(dx,-dz),turn=Math.atan2(Math.sin(desiredAngle-bus.angle),Math.cos(desiredAngle-bus.angle));bus.angle+=Math.max(-2.5*dt,Math.min(2.5*dt,turn));bus.doorProgress=0;bus.doorsOpen=false;return bus;
+  bus.doorProgress=0;bus.doorsOpen=false;return bus;
 }
 
 // A short timing challenge for asking an occupied passenger to give up a seat.

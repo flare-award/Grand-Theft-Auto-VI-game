@@ -41,3 +41,17 @@ test('stop names, approach distances and door animation follow the route',async(
   const route=BUS_ROUTES[0],bus=createBusMotion(route);assert.equal(nextBusStop(route,1),2);assert.equal(busStopName(0,2),'Восточная площадь');
   assert.ok(distanceToNextStop(bus,route)>100);bus.x=route[2].x;bus.z=route[2].z;bus.target=2;bus.dwell=0;stepBus(bus,route,.05);assert.equal(bus.doorsOpen,false);assert.equal(bus.doorProgress,0);stepBus(bus,route,.75);assert.ok(bus.doorProgress>.4&&bus.doorProgress<.6);stepBus(bus,route,.75);assert.equal(bus.doorsOpen,true);
 });
+
+test('at corners buses stop and face the new street before moving',()=>{
+  const route=BUS_ROUTES[0],b=createBusMotion(route);b.x=route[1].x;b.z=route[1].z;b.target=1;b.dwell=0;b.speed=8;stepBus(b,route,.05);assert.equal(b.speed,0);assert.equal(b.target,2);
+  const x=b.x,z=b.z;stepBus(b,route,.05);assert.equal(b.x,x);assert.equal(b.z,z);assert.equal(b.speed,0);
+  for(let i=0;i<100;i++)stepBus(b,route,.05);assert.ok(b.z>z);assert.equal(b.x,x);
+  assert.ok(Math.abs(Math.sin(b.angle))<1e-6,'bus faces along the new street');
+});
+
+test('buses follow right-hand lanes on each straight segment',()=>{
+ for(const route of BUS_ROUTES){const [top,ne,right,se,bottom,sw,left,nw]=route;
+  assert.equal(top.z,ne.z);assert.equal(right.x,ne.x);assert.equal(right.x,se.x);assert.equal(bottom.z,se.z);assert.equal(bottom.z,sw.z);assert.equal(left.x,sw.x);assert.equal(left.x,nw.x);assert.equal(top.z,nw.z);
+  assert.equal(((top.z%45)+45)%45,3);assert.equal(((right.x%45)+45)%45,42);assert.equal(((bottom.z%45)+45)%45,42);assert.equal(((left.x%45)+45)%45,3);
+ }
+});

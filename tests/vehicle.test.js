@@ -53,3 +53,21 @@ test('acceleration and braking consume the same tyre grip as steering',async()=>
   assert.equal(lateralGripBudget(10,-12),0);
   assert.ok(Math.abs(lateralGripBudget(10,6)-8)<1e-9);
 });
+
+test('holding forward or reverse and steering follows the nose without unintended sideways drift',()=>{
+  for(const reverse of [false,true])for(const steer of [-1,1]){
+    const s=createVehicleState();run(s,{throttle:1,reverse},300);let worst=0;
+    for(let i=0;i<350;i++){
+      stepVehicle(s,{throttle:1,reverse,steer},VEHICLE_STEP);
+      const along=s.vx*Math.sin(s.yaw)-s.vz*Math.cos(s.yaw),side=s.vx*Math.cos(s.yaw)+s.vz*Math.sin(s.yaw);
+      assert.ok(reverse?along<0:along>0,'movement must match selected direction');
+      worst=Math.max(worst,Math.abs(side)/Math.max(1,Math.abs(along)));
+    }
+    assert.ok(worst<.16,`normal turn drift ratio ${worst}`);
+    assert.ok(Math.sign(s.yaw)===(reverse?-steer:steer),'reverse steering direction is correct');
+  }
+});
+test('letting go while reversing coasts without switching gear or braking',()=>{
+  const s=createVehicleState();run(s,{throttle:1,reverse:true},300);const speed=s.speed;run(s,{},50);
+  assert.equal(s.gear,-1);assert.ok(s.speed<0);assert.ok(Math.abs(s.speed-speed)<2);
+});
