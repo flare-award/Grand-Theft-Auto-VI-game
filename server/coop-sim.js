@@ -1,0 +1,26 @@
+// Authoritative, intentionally compact co-op mission. Coordinates are metres.
+export const TICK=0.05, MAX_PLAYERS=4;
+export const COVER=[{x:-14,z:-10,hw:2,hd:3},{x:14,z:-10,hw:2,hd:3},{x:-8,z:4,hw:2,hd:1.5},{x:8,z:4,hw:2,hd:1.5},{x:-16,z:14,hw:2.5,hd:2},{x:16,z:14,hw:2.5,hd:2},{x:0,z:-24,hw:4,hd:2}];
+export const SAFE={x:0,z:-19}, HELI={x:0,z:28};
+const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+export function blocked(x,z,r=.55){return Math.abs(x)>29-r||z< -34+r||z>34-r||COVER.some(c=>Math.abs(x-c.x)<c.hw+r&&Math.abs(z-c.z)<c.hd+r);}
+export function clearLine(a,b){for(let i=1,n=Math.ceil(dist(a,b)/.5);i<n;i++){const t=i/n,x=a.x+(b.x-a.x)*t,z=a.z+(b.z-a.z)*t;if(blocked(x,z,0))return false;}return true;}
+export function createMission(){return {stage:'lobby',players:new Map(),enemies:[],loot:0,escape:0,time:0,nextEnemy:0};}
+export function addPlayer(m,id,name){if(m.players.size>=MAX_PLAYERS||m.stage!=='lobby')return false;const i=m.players.size;m.players.set(id,{id,name,x:(i-1.5)*2,z:20,yaw:0,hp:100,fireWait:0,input:{},kills:0,shotSeq:0,shot:null});return true;}
+export function startMission(m){if(m.stage!=='lobby'||m.players.size===0)return false;m.stage='vault';m.loot=0;m.escape=0;m.enemies=[];spawnWave(m,[[-20,-24],[20,-24],[-21,-3],[21,-3]]);return true;}
+function spawnWave(m,points){for(const [x,z] of points)m.enemies.push({id:++m.nextEnemy,x,z,hp:120,fireWait:1+(m.nextEnemy%4)*.5,shotSeq:0,shot:null});}
+export function setInput(player,data){if(!data||typeof data!=='object')return;const yaw=typeof data.yaw==='number'&&Number.isFinite(data.yaw)?data.yaw:player.yaw;player.yaw=Math.atan2(Math.sin(yaw),Math.cos(yaw));player.input={w:data.w===true,s:data.s===true,a:data.a===true,d:data.d===true,fire:data.fire===true,interact:data.interact===true};}
+function move(p,dx,dz){if(!blocked(p.x+dx,p.z))p.x+=dx;if(!blocked(p.x,p.z+dz))p.z+=dz;}
+function shoot(m,p){const f={x:Math.sin(p.yaw),z:-Math.cos(p.yaw)};let target=null,best=Infinity;for(const e of m.enemies){if(e.hp<=0)continue;const dx=e.x-p.x,dz=e.z-p.z,along=dx*f.x+dz*f.z,side=Math.abs(dx*f.z-dz*f.x);if(along>0&&along<55&&side<1.2&&along<best&&clearLine(p,e)){best=along;target=e;}}p.shotSeq++;p.shot={x:target?.x??(p.x+f.x*50),z:target?.z??(p.z+f.z*50)};if(target){target.hp=Math.max(0,target.hp-40);if(target.hp===0)p.kills++;}}
+export function stepMission(m,dt=TICK){if(!['vault','fight','escape','extract'].includes(m.stage))return;dt=clamp(dt,0,.1);m.time+=dt;
+  const alive=[...m.players.values()].filter(p=>p.hp>0);if(!alive.length){m.stage='failed';return;}
+  for(const p of alive){p.fireWait=Math.max(0,p.fireWait-dt);const i=p.input,f=Number(!!i.w)-Number(!!i.s),s=Number(!!i.d)-Number(!!i.a),len=Math.hypot(f,s)||1;move(p,(Math.sin(p.yaw)*f+Math.cos(p.yaw)*s)*5*dt/len,(-Math.cos(p.yaw)*f+Math.sin(p.yaw)*s)*5*dt/len);if(i.fire&&p.fireWait===0){shoot(m,p);p.fireWait=.24;}}
+  for(const enemy of m.enemies){if(enemy.hp<=0)continue;const targets=alive.filter(p=>p.hp>0).sort((a,b)=>dist(a,enemy)-dist(b,enemy));const target=targets[0];if(!target)continue;const d=dist(enemy,target);enemy.fireWait=Math.max(0,enemy.fireWait-dt);if(d<27&&clearLine(enemy,target)){if(enemy.fireWait===0){target.hp=Math.max(0,target.hp-9);enemy.shotSeq++;enemy.shot={x:target.x,z:target.z};enemy.fireWait=1.2;}}else if(d>9){const dx=(target.x-enemy.x)/d*1.8*dt,dz=(target.z-enemy.z)/d*1.8*dt;move(enemy,dx,dz);}}
+  if(m.stage==='vault'&&alive.some(p=>p.input.interact&&dist(p,SAFE)<3.5))m.loot=Math.min(5,m.loot+dt);
+  if(m.stage==='vault'&&m.loot>=5){m.stage='fight';spawnWave(m,[[-24,-20],[24,-20],[-24,0],[24,0],[-21,20],[21,20],[-10,-29],[10,-29]]);}
+  if(m.stage==='fight'&&m.enemies.every(e=>e.hp<=0))m.stage='escape';
+  if(m.stage==='escape'&&alive.every(p=>dist(p,HELI)<7)&&alive.some(p=>p.input.interact)){m.stage='extract';m.escape=0;}
+  if(m.stage==='extract'){if(alive.some(p=>dist(p,HELI)>8)){m.stage='escape';m.escape=0;}else{m.escape+=dt;if(m.escape>=8)m.stage='won';}}
+}
+export function snapshot(m){return {stage:m.stage,loot:m.loot,escape:m.escape,time:m.time,players:[...m.players.values()].map(({id,name,x,z,yaw,hp,kills,shotSeq,shot})=>({id,name,x,z,yaw,hp,kills,shotSeq,shot})),enemies:m.enemies.map(({id,x,z,hp,shotSeq,shot})=>({id,x,z,hp,shotSeq,shot}))};}
