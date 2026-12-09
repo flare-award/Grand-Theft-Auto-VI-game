@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { segmentBoxFraction } from './projectile.js';
 import { GALLERY_PANEL } from './robberies.js';
+import { GARAGE } from '../server/garage.js';
+import { APARTMENT_DOOR } from '../server/housing.js';
 export const STORE_DOOR = { x: 22.5, z: 9.5 };
 export const INSIDE_EXIT = { x: 700, z: 12 };
 export const JEWELS = { x: 700, z: -5 };
@@ -11,7 +13,7 @@ export const VAULT_LOOT=[{x:807,z:10},{x:793,z:-10},{x:807,z:-30}];
 export const EXTRA_ROOMS=[
   {id:'armory',name:'ОРУЖЕЙНЫЙ',door:{x:67.5,z:9.5},center:900},
   {id:'club',name:'КЛУБ',door:{x:-112.5,z:-9.5},center:1000},
-  {id:'apartment',name:'КВАРТИРА',door:{x:-22.5,z:-9.5},center:1100}
+  {id:'apartment',name:'КВАРТИРА',door:APARTMENT_DOOR,center:1100}
 ];
 export const roomOf=p=>p.x>1150?'bus':p.x>1050?'apartment':p.x>950?'club':p.x>850?'armory':p.x>760?'vault':p.x>600?'shop':'outside';
 export const isInside = p => p.x > 600;
@@ -166,6 +168,15 @@ export function createWorld(scene){
   const palette=[0xe9b8ab,0xe9d2bb,0xc6c5bc,0xb0c7c2,0xdba4b2,0xe3c4a8];
   for(let ix=-4;ix<4;ix++)for(let iz=-4;iz<4;iz++){
     const x=ix*45+22.5,z=iz*45+22.5;box(s,x,.1,z,31,.2,31,materials.sidewalk);
+    if(ix===1&&iz===-1){
+      // Open bay faces the road at z=0. Only the sides and back are solid.
+      const wall=mat(0xb6c5bf),trim=mat(0x69e9d1,{emissive:0x197f70,emissiveIntensity:.7});
+      box(s,x,0.15,z,23,.25,23,mat(0x58666a));box(s,x-10.5,2.7,z,.8,5.4,22,wall);box(s,x+10.5,2.7,z,.8,5.4,22,wall);box(s,x,2.7,z-10.5,21,5.4,.8,wall);box(s,x,5.5,z,22,.45,22,wall);
+      box(s,x,4.8,z+10.8,22,.7,.8,materials.dark);box(s,x,5.2,z+11.25,12,.2,.2,trim);
+      for(const dx of [-6,6])box(s,x+dx,.28,z,.12,.03,17,materials.line);
+      obstacles.push({x:x-10.5,z,hw:.45,hd:11,height:5.4},{x:x+10.5,z,hw:.45,hd:11,height:5.4},{x,z:z-10.5,hw:10.5,hd:.45,height:5.4});
+      continue;
+    }
     if((ix===0&&iz===0)||(ix===-1&&iz===0)){
       box(s,x,.24,z,27,.2,27,materials.grass);
       if(ix===0){box(s,x,4,z,21,8,20,mat(0xf2cfbb));box(s,x,5,z-10.05,18,4,.1,materials.glass);box(s,x,8.2,z,22,.5,21,mat(0x70e6d4,{emissive:0x1b766e}));obstacles.push({x,z,hw:11,hd:10.5});}
@@ -251,8 +262,9 @@ export function createWorld(scene){
   // Static pools of light remain visible at every streetlamp, even at a distance.
   const lampGlowCanvas=document.createElement('canvas');lampGlowCanvas.width=128;lampGlowCanvas.height=128;const lampGlowCtx=lampGlowCanvas.getContext('2d'),lampGradient=lampGlowCtx.createRadialGradient(64,64,0,64,64,64);lampGradient.addColorStop(0,'rgba(255,211,143,.65)');lampGradient.addColorStop(.38,'rgba(255,185,104,.28)');lampGradient.addColorStop(1,'rgba(255,170,90,0)');lampGlowCtx.fillStyle=lampGradient;lampGlowCtx.fillRect(0,0,128,128);const lampGlowTexture=new THREE.CanvasTexture(lampGlowCanvas);lampGlowTexture.colorSpace=THREE.SRGBColorSpace;
   const lightPools=new THREE.InstancedMesh(new THREE.PlaneGeometry(24,24),new THREE.MeshBasicMaterial({map:lampGlowTexture,transparent:true,opacity:0,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}),streetLamps.length);const lightMatrix=new THREE.Matrix4(),rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI/2,0,0));streetLamps.forEach((p,i)=>{lightMatrix.compose(new THREE.Vector3(p.x,.13,p.z),rotation,new THREE.Vector3(1,1,1));lightPools.setMatrixAt(i,lightMatrix);});lightPools.instanceMatrix.needsUpdate=true;scene.add(lightPools);
+  const garageDoor=new THREE.Group();garageDoor.position.set(GARAGE.x,0,GARAGE.z+10.65);const shutter=mat(0x526971,{metalness:.45,roughness:.5});box(garageDoor,0,2.1,0,19.5,4.2,.25,shutter);for(let y=.35;y<4.2;y+=.55)box(garageDoor,0,y,.14,19.4,.04,.04,materials.chrome);scene.add(garageDoor);interiorSign(scene,'ГАРАЖ · СВОЯ МАШИНА',GARAGE.x,6.7,GARAGE.z+11);
   const reflectionSky=createReflectionSky();
-  return { obstacles,marker,clouds,streetLamps,lightPools,reflectionSky,sunDisc:sun,sunGlow,airplane,moon,jewels,vaultJewels,galleryPanelLight,signals,signalLamps,foam,stars,waterMaterial,litWindows:sharedLitWindow };
+  return { garageDoor,obstacles,marker,clouds,streetLamps,lightPools,reflectionSky,sunDisc:sun,sunGlow,airplane,moon,jewels,vaultJewels,galleryPanelLight,signals,signalLamps,foam,stars,waterMaterial,litWindows:sharedLitWindow };
 }
 export function blocked(obstacles,x,z,r=1){
   if(x>1150)return x<1196+r||x>1204-r||z< -11+r||z>11-r;

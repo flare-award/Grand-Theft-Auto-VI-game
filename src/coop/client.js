@@ -4,7 +4,7 @@ import {makePerson,makeHelicopter,makeHeldWeapon,animatePerson} from '../world.j
 import {COVER,SAFE,HELI} from '../../server/coop-sim.js';
 const $=id=>document.getElementById(id),show=(e,on=true)=>e.classList.toggle('hidden',!on);
 const stages={lobby:['КОМНАТА','Передайте код друзьям. Хозяин начинает миссию.'],vault:['ОГРАБЛЕНИЕ','Зачистите подход и удерживайте E возле сейфа.'],fight:['ЗАСАДА','Уничтожьте всех бандитов.'],escape:['К ВЕРТОЛЁТУ','Все живые игроки должны собраться у вертолёта. Удерживайте E.'],extract:['ЭВАКУАЦИЯ','Держитесь рядом с вертолётом до вылета.'],won:['ПОБЕДА','Команда забрала добычу и улетела.'],failed:['ПРОВАЛ','Вся команда выбыла. Создайте комнату заново.']};
-export function connectCoop({name,code,url,localHost=false,onJoin,onExit,onError,onWorldState,onMission,onWorldReturn,getWorldPosition,onScene,onPlayerHit,onSceneHit,onGang,onNotice,getScene}){
+export function connectCoop({name,code,url,localHost=false,onJoin,onExit,onError,onWorldState,onMission,onWorldReturn,getWorldPosition,onScene,onPlayerHit,onSceneHit,onGang,onNotice,getScene,onCityReward,onVehicleOwner,onVehicleClaim,onVehicleMove,onVehicleProperty,onVehicleRegistered,onVehicleDamage,onPassenger,onPassengerJoined}){
  let socket;try{socket=new WebSocket(serverURL(url,location));}catch(e){onError(e.message);return;}
  $('coop-connect').disabled=true;let joined=false,ended=false,scene,renderer,camera,raf,networkTimer,shareTimer,connectionTimer,me=null,latest=null,yaw=0,inMission=false;const keys={},playerMeshes=new Map(),enemyMeshes=new Map(),shotSeen=new Map(),tracers=[];let gun=false,ping=0,lastPing=0,lastScene=0;
  const canvas=$('coop-canvas'),pointerChange=()=>{if(document.pointerLockElement!==canvas)gun=false;},input=e=>{if(e.repeat)return;keys[e.code]=e.type==='keydown';if(['KeyW','KeyA','KeyS','KeyD','KeyE','Space'].includes(e.code))e.preventDefault();},look=e=>{if(document.pointerLockElement===canvas){yaw+=e.movementX*.003;}},mouse=e=>{if(e.type==='mousedown'&&e.button===0&&e.target===canvas){if(document.pointerLockElement!==canvas){canvas.requestPointerLock()?.catch?.(()=>{});return;}gun=true;}if(e.type==='mouseup'&&e.button===0)gun=false;},blur=()=>{for(const k in keys)keys[k]=false;gun=false;},resize=()=>{if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);};
@@ -30,6 +30,15 @@ export function connectCoop({name,code,url,localHost=false,onJoin,onExit,onError
  function sendWorld(){const p=getWorldPosition?.();if(p&&socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'world-position',...p,ping}));}
  connectionTimer=setTimeout(()=>end('Не удалось подключиться: время ожидания истекло'),12000);socket.onopen=()=>socket.send(JSON.stringify({type:'join',name,code}));
  socket.onmessage=event=>{let m;try{m=JSON.parse(event.data);}catch{return;}
+  if(m.type==='vehicle-passenger'){onPassenger?.(m);return;}
+  if(m.type==='passenger-joined'){onPassengerJoined?.(m);return;}
+  if(m.type==='vehicle-damage'){onVehicleDamage?.(m);return;}
+  if(m.type==='vehicle-property'){onVehicleProperty?.(m);return;}
+  if(m.type==='vehicle-registered'){onVehicleRegistered?.(m);return;}
+  if(m.type==='vehicle-owner'){onVehicleOwner?.(m);return;}
+  if(m.type==='vehicle-claim'){onVehicleClaim?.(m);return;}
+  if(m.type==='vehicle-move'){onVehicleMove?.(m);return;}
+  if(m.type==='city-reward'){onCityReward?.(m);return;}
   if(m.type==='pong'){ping=Math.max(0,Math.round(performance.now()-m.at));return;}
   if(m.type==='world-scene'){onScene?.(m.entities);return;}
   if(m.type==='player-hit'){onPlayerHit?.(m);return;}
@@ -45,5 +54,5 @@ export function connectCoop({name,code,url,localHost=false,onJoin,onExit,onError
   }
  };socket.onerror=()=>end('Не удалось подключиться к серверу');socket.onclose=()=>end('Соединение с сервером закрыто');
  const send=message=>{if(socket.readyState===WebSocket.OPEN&&!inMission)socket.send(JSON.stringify(message));};
- return {setGang:code=>send({type:'gang',code}),hit:(target,damage)=>send({type:'player-hit',target,damage}),hitScene:(target,damage)=>send({type:'scene-hit',target,damage}),disconnect:()=>end(),startMission:()=>{sendWorld();if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'start'}));}};
+ return {joinPassenger:target=>{sendWorld();send({type:'passenger-join',target});},leavePassenger:target=>send({type:'passenger-leave',target}),damageOwnedVehicle:(target,damage,wheel)=>send({type:'vehicle-damage',target,damage,wheel}),registerVehicle:target=>{sendWorld();send({type:'vehicle-register',target});},claimVehicle:target=>{sendWorld();send({type:'vehicle-claim',target});},releaseVehicle:target=>{sendWorld();send({type:'vehicle-release',target});},cityAction:(action,index)=>{sendWorld();send({type:'city-action',action,index});},setGang:code=>send({type:'gang',code}),hit:(target,damage)=>send({type:'player-hit',target,damage}),hitScene:(target,damage)=>send({type:'scene-hit',target,damage}),disconnect:()=>end(),startMission:()=>{sendWorld();if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:'start'}));}};
 }

@@ -1,6 +1,6 @@
 {
   "name": "neon-coast",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "An original open-world action sandbox inspired by the neon coast.",
   "author": "Neon Coast Studio",
   "private": true,
@@ -17,6 +17,9 @@
     "test:driving": "node tests/drive.browser.mjs",
     "test:coop-browser": "node tests/coop.browser.mjs",
     "test:network-upgrades": "node tests/network-upgrades.browser.mjs",
+    "test:shared-city": "node tests/shared-city.browser.mjs",
+    "test:garage": "node tests/garage.browser.mjs",
+    "test:shared-vehicle": "node tests/shared-vehicle.browser.mjs",
     "test:lan-flow": "node tests/lan-flow.browser.mjs",
     "test:world-upgrades": "node tests/world-upgrades.browser.mjs"
   },

@@ -24,3 +24,42 @@ test('two LAN clients receive host scene and combat with gang protection',async(
  let left=wait(guest.ws,m=>m.type==='gang');send(guest.ws,{type:'gang',code:''});await left;hit=wait(guest.ws,m=>m.type==='player-hit');send(host.ws,{type:'player-hit',target:guest.info.id,damage:28});await hit;
  }finally{clients.forEach(ws=>ws.terminate());await shutdown();}
 });
+test('vehicle ownership is exclusive, movement reaches host and release permits another driver',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Driver',code});return {ws,info:await joined};}
+ try{const host=await connect(),guest=await connect(host.info.code);send(host.ws,{type:'world-position',x:2,y:0,z:0,yaw:0});send(guest.ws,{type:'world-position',x:1,y:0,z:0,yaw:0});
+ let scene=wait(guest.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:7,kind:'car',x:0,y:0,z:0,rotation:0}]});await scene;
+ let claim=wait(guest.ws,m=>m.type==='vehicle-claim');send(guest.ws,{type:'vehicle-claim',target:7});assert.equal((await claim).ok,true);
+ claim=wait(host.ws,m=>m.type==='vehicle-claim');send(host.ws,{type:'vehicle-claim',target:7});assert.equal((await claim).ok,false);
+ const movement=wait(host.ws,m=>m.type==='vehicle-move');send(guest.ws,{type:'world-position',x:3,y:0,z:1,yaw:1,vehicle:'car',vehicleId:7});assert.equal((await movement).target,7);
+ const freed=wait(host.ws,m=>m.type==='vehicle-owner'&&m.owner===null);send(guest.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot'});send(guest.ws,{type:'vehicle-release',target:7});await freed;
+ claim=wait(host.ws,m=>m.type==='vehicle-claim');send(host.ws,{type:'vehicle-claim',target:7});assert.equal((await claim).ok,true);
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
+test('garage registration requires the driver and remains visible to late joiners',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Driver',code});return {ws,info:await joined};}
+ try{const host=await connect(),guest=await connect(host.info.code);for(const c of [host,guest])send(c.ws,{type:'world-position',x:67.5,y:0,z:-22.5,yaw:0});const scene=wait(guest.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:7,kind:'car',x:67.5,y:0,z:-22.5,rotation:0}]});await scene;
+ let result=wait(guest.ws,m=>m.type==='vehicle-registered');send(guest.ws,{type:'vehicle-register',target:7});assert.equal((await result).ok,false);
+ let claim=wait(guest.ws,m=>m.type==='vehicle-claim');send(guest.ws,{type:'vehicle-claim',target:7});assert.equal((await claim).ok,true);
+ send(guest.ws,{type:'world-position',x:67.5,y:0,z:-22.5,yaw:0,vehicle:'car',vehicleId:7});const property=wait(host.ws,m=>m.type==='vehicle-property'&&m.target===7);result=wait(guest.ws,m=>m.type==='vehicle-registered');send(guest.ws,{type:'vehicle-register',target:7});assert.equal((await result).ok,true);assert.equal((await property).owner,guest.info.id);
+ const third=await connect(host.info.code);const state=await wait(third.ws,m=>m.type==='state'&&m.players.length===3);assert.deepEqual(state.players[0].home,{x:-22.5,z:-9.5});
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
+test('one passenger can join a driven vehicle and is released with its driver',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Passenger',code});return {ws,info:await joined};}
+ try{const a=await connect(),b=await connect(a.info.code),c=await connect(a.info.code);for(const client of [a,b,c])send(client.ws,{type:'world-position',x:1,y:0,z:0,yaw:0});const scene=wait(b.ws,m=>m.type==='world-scene');send(a.ws,{type:'world-scene',entities:[{id:7,kind:'car',x:0,y:0,z:0,rotation:0}]});await scene;
+ let reply=wait(a.ws,m=>m.type==='passenger-joined');send(a.ws,{type:'passenger-join',target:7});assert.equal((await reply).ok,false);
+ reply=wait(a.ws,m=>m.type==='vehicle-claim');send(a.ws,{type:'vehicle-claim',target:7});assert.equal((await reply).ok,true);
+ const seat=wait(a.ws,m=>m.type==='vehicle-passenger');reply=wait(b.ws,m=>m.type==='passenger-joined');send(b.ws,{type:'passenger-join',target:7});assert.equal((await reply).ok,true);assert.equal((await seat).passenger,b.info.id);
+ reply=wait(c.ws,m=>m.type==='passenger-joined');send(c.ws,{type:'passenger-join',target:7});assert.equal((await reply).ok,false);
+ const eject=wait(b.ws,m=>m.type==='vehicle-passenger'&&m.passenger===null);send(a.ws,{type:'vehicle-release',target:7});await eject;
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
+
+test('host personal car from a saved game is recovered on first world snapshot',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const ws=new WebSocket(`ws://127.0.0.1:${server.address().port}/coop-ws`);
+ try{await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Host'});const host=await joined;const restored=wait(ws,m=>m.type==='vehicle-property');send(ws,{type:'world-scene',entities:[{id:12,kind:'car',x:67.5,y:0,z:-22.5,rotation:0,personal:true}]});assert.deepEqual(await restored,{type:'vehicle-property',target:12,owner:host.id});}
+ finally{ws.terminate();await shutdown();}
+});

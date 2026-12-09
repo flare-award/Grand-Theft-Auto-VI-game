@@ -10,11 +10,11 @@ export function readVehicles(value){
   for(const c of value){
     const p=readWorldPoint(c);if(!p||!kinds.has(c.kind)||!finite(c.angle,-100000,100000)||!finite(c.health,0,VEHICLE_PROFILES[c.kind].health)||!Number.isInteger(c.color)||c.color<0||c.color>0xffffff)return null;
     if(c.kind==='scooter'){if(scooter)return null;scooter=true;}
-    result.push({...p,kind:c.kind,angle:c.angle,health:c.health,color:c.color,paid:c.kind==='scooter'&&c.paid===true,flooded:c.flooded===true,destroyed:c.destroyed===true||c.health<=0,punctures:WHEEL_IDS.filter(id=>Array.isArray(c.punctures)&&c.punctures.includes(id))});
+    result.push({...p,...(c.personal===true?{personal:true}:{}),kind:c.kind,angle:c.angle,health:c.health,color:c.color,paid:c.kind==='scooter'&&c.paid===true,flooded:c.flooded===true,destroyed:c.destroyed===true||c.health<=0,punctures:WHEEL_IDS.filter(id=>Array.isArray(c.punctures)&&c.punctures.includes(id))});
   }
   return result;
 }
 export function snapshotVehicles(cars){
-  const list=cars.filter(c=>!c.traffic&&!c.police&&kinds.has(c.kind)).slice(0,40).map(c=>({x:c.mesh.position.x,z:c.mesh.position.z,angle:c.angle,kind:c.kind,color:c.color??0xaaaaaa,health:Math.max(0,Math.min(VEHICLE_PROFILES[c.kind].health,c.health??VEHICLE_PROFILES[c.kind].health)),paid:!!c.paid,flooded:!!c.flooded,destroyed:!!(c.destroyed||c.burning),punctures:WHEEL_IDS.filter(id=>c.punctures?.[id])}));
+  const list=cars.filter(c=>!c.traffic&&!c.police&&kinds.has(c.kind)).slice(0,40).map(c=>({x:c.mesh.position.x,z:c.mesh.position.z,angle:c.angle,...(c.personal?{personal:true}:{}),kind:c.kind,color:c.color??0xaaaaaa,health:Math.max(0,Math.min(VEHICLE_PROFILES[c.kind].health,c.health??VEHICLE_PROFILES[c.kind].health)),paid:!!c.paid,flooded:!!c.flooded,destroyed:!!(c.destroyed||c.burning),punctures:WHEEL_IDS.filter(id=>c.punctures?.[id])}));
   let scooter=false;return list.flatMap(c=>{const valid=readVehicles([c]);if(!valid)return [];if(c.kind==='scooter'){if(scooter)return [];scooter=true;}return valid;});
 }

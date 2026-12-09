@@ -5,7 +5,7 @@ export function sanitizeScene(value){
  const out=[];
  for(const item of value){
   if(!item||typeof item!=='object'||!Number.isSafeInteger(item.id)||item.id<1||item.id>10000000||!['person','police','car','police-car','bus','scooter'].includes(item.kind)||!bounded(item.x,-250,1210)||!bounded(item.y,-5,220)||!bounded(item.z,-230,230)||!bounded(item.rotation,-10000,10000))return null;
-  out.push({id:item.id,kind:item.kind,x:item.x,y:item.y,z:item.z,rotation:item.rotation,color:Number.isInteger(item.color)?Math.max(0,Math.min(0xffffff,item.color)):0x88aa99,variant:['sedan','sport','suv'].includes(item.variant)?item.variant:'sedan',alive:item.alive!==false,visible:item.visible!==false});
+  out.push({id:item.id,kind:item.kind,x:item.x,y:item.y,z:item.z,rotation:item.rotation,color:Number.isInteger(item.color)?Math.max(0,Math.min(0xffffff,item.color)):0x88aa99,variant:['sedan','sport','suv'].includes(item.variant)?item.variant:'sedan',alive:item.alive!==false,visible:item.visible!==false,personal:item.personal===true,health:bounded(item.health,0,10000)?item.health:null,burning:item.burning===true,destroyed:item.destroyed===true,flooded:item.flooded===true,punctures:Array.isArray(item.punctures)?item.punctures.filter(w=>['front-left','front-right','rear-left','rear-right'].includes(w)).slice(0,4):[]});
  }
  return out;
 }
