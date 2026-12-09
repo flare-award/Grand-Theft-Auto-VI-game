@@ -17,6 +17,7 @@ export function interruptWitnessCall(witness) {
   witness.call = 0;
   witness.callLevel = 0;
   witness.callLocation = null;
+  witness.callTarget = null;
 }
 export function stepWitnessCall(witness, dt) {
   if (!(witness.call > 0)) return 0;
@@ -25,5 +26,6 @@ export function stepWitnessCall(witness, dt) {
   const level = witness.callLevel || 1;
   witness.callLevel = 0;
   witness.callLocation = null;
+  witness.callTarget = null;
   return level;
 }

@@ -20,3 +20,7 @@ test('witness stores a snapshot of the reported location and clears it on interr
   assert.equal(stepWitnessCall(w,2),2);assert.equal(w.callLocation,null);
   w.reportCooldown=0;beginWitnessCall(w,1,2,location);interruptWitnessCall(w);assert.equal(w.callLocation,null);
 });
+
+test('witness suspect is cleared with a finished or interrupted call',()=>{
+ const w={call:0,reportCooldown:0};beginWitnessCall(w,1,1);w.callTarget=42;assert.equal(stepWitnessCall(w,1),1);assert.equal(w.callTarget,null);w.reportCooldown=0;beginWitnessCall(w,1,1);w.callTarget=42;interruptWitnessCall(w);assert.equal(w.callTarget,null);
+});
