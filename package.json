@@ -1,6 +1,6 @@
 {
   "name": "neon-coast",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "An original open-world action sandbox inspired by the neon coast.",
   "author": "Neon Coast Studio",
   "private": true,
@@ -22,7 +22,14 @@
     "test:shared-vehicle": "node tests/shared-vehicle.browser.mjs",
     "test:lan-flow": "node tests/lan-flow.browser.mjs",
     "test:world-upgrades": "node tests/world-upgrades.browser.mjs",
-    "test:doorways": "node tests/doorways.browser.mjs"
+    "test:doorways": "node tests/doorways.browser.mjs",
+    "test:shared-helicopter": "node tests/shared-helicopter.browser.mjs",
+    "test:shared-police": "node tests/shared-police.browser.mjs",
+    "test:shared-bus": "node tests/shared-bus.browser.mjs",
+    "test:shared-explosion": "node tests/shared-explosion.browser.mjs",
+    "test:shared-services": "node tests/shared-services.browser.mjs",
+    "test:shared-pause": "node tests/shared-pause.browser.mjs",
+    "test:shared-reconnect": "node tests/shared-reconnect.browser.mjs"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.3.0",

@@ -14,3 +14,4 @@ test('gallery panel and guarded inputs',()=>{
  p.world={x:807,y:0,z:10};assert.equal(cityAction(c,p,'gallery-start',0).ok,true);assert.equal(c.alarm,80);
  p.world.dead=true;assert.equal(cityAction(c,p,'gallery-take',0).ok,false);p.world.dead=false;assert.equal(cityAction(c,p,'gallery-take',-1).ok,false);
 });
+test('alarm identifies only players who participated, rather than the entire room',()=>{const c=createSharedCity(),a={id:'a',world:{x:807,y:0,z:10}},b={id:'b',world:{x:807,y:0,z:10}};cityAction(c,a,'gallery-start',0);assert.deepEqual(c.alarmSuspects,['a']);cityAction(c,b,'gallery-take',0);assert.deepEqual(c.alarmSuspects,['a','b']);stepSharedCity(c,60,[a,b]);assert.equal(c.alarm,0);a.world={x:700,y:0,z:-5};cityAction(c,a,'store-start');assert.deepEqual(c.alarmSuspects,['a']);});
