@@ -5,15 +5,17 @@ export function sanitizeScene(value){
  const out=[];
  for(const item of value){
   if(!item||typeof item!=='object'||!Number.isSafeInteger(item.id)||item.id<1||item.id>10000000||!['person','police','car','police-car','bus','scooter','helicopter','dog','medical-car','fire-car','service-police','medic'].includes(item.kind)||!bounded(item.x,-250,1210)||!bounded(item.y,-5,220)||!bounded(item.z,-230,230)||!bounded(item.rotation,-10000,10000))return null;
-  out.push({id:item.id,kind:item.kind,x:item.x,y:item.y,z:item.z,rotation:item.rotation,color:Number.isInteger(item.color)?Math.max(0,Math.min(0xffffff,item.color)):0x88aa99,variant:['sedan','sport','suv'].includes(item.variant)?item.variant:'sedan',apartment:item.x>1050&&item.x<1150&&Number.isInteger(item.apartment)&&item.apartment>=0&&item.apartment<4?item.apartment:null,busId:Number.isSafeInteger(item.busId)&&item.busId>0?item.busId:null,seat:Number.isInteger(item.seat)&&item.seat>=0&&item.seat<6?item.seat:null,sitting:item.sitting===true,alive:item.alive!==false,visible:item.visible!==false,personal:item.personal===true,hijacked:item.hijacked===true,doorProgress:bounded(item.doorProgress,0,1)?item.doorProgress:0,health:bounded(item.health,0,10000)?item.health:null,burning:item.burning===true,destroyed:item.destroyed===true,flooded:item.flooded===true,punctures:Array.isArray(item.punctures)?item.punctures.filter(w=>['front-left','front-right','rear-left','rear-right'].includes(w)).slice(0,4):[]});
+  out.push({id:item.id,kind:item.kind,x:item.x,y:item.y,z:item.z,rotation:item.rotation,color:Number.isInteger(item.color)?Math.max(0,Math.min(0xffffff,item.color)):0x88aa99,variant:['sedan','sport','suv'].includes(item.variant)?item.variant:'sedan',apartment:item.x>1050&&item.x<1150&&Number.isInteger(item.apartment)&&item.apartment>=0&&item.apartment<4?item.apartment:null,busId:Number.isSafeInteger(item.busId)&&item.busId>0?item.busId:null,seat:Number.isInteger(item.seat)&&item.seat>=0&&item.seat<6?item.seat:null,sitting:item.sitting===true,conductor:item.conductor===true,available:item.available!==false,alive:item.alive!==false,visible:item.visible!==false,personal:item.personal===true,hijacked:item.hijacked===true,doorProgress:bounded(item.doorProgress,0,1)?item.doorProgress:0,health:bounded(item.health,0,10000)?item.health:null,burning:item.burning===true,destroyed:item.destroyed===true,flooded:item.flooded===true,punctures:Array.isArray(item.punctures)?item.punctures.filter(w=>['front-left','front-right','rear-left','rear-right'].includes(w)).slice(0,4):[]});
  }
  return out;
 }
 export function normalizeGang(value){if(typeof value!=='string')return null;const code=value.trim().toUpperCase();return code===''?'':/^[A-Z0-9]{3,12}$/.test(code)?code:null;}
-export function canHit(attacker,target,damage){
+export function canHit(attacker,target,damage,busRiders=null){
  if(!attacker||!target||attacker===target||attacker.world.dead||target.world.dead||!bounded(damage,0.01,100))return false;
  if(attacker.gang&&attacker.gang===target.gang)return false;
  const a=attacker.world,b=target.world;
+ const aBus=busRiders?.get(attacker.id),bBus=busRiders?.get(target.id);
+ if(aBus||bBus){if(!aBus||aBus!==bBus)return false;return Math.hypot(a.busX-b.busX,a.busZ-b.busZ)<=150;}
  if(a.x>1050&&a.x<1150&&b.x>1050&&b.x<1150&&a.apartment!==b.apartment)return false;
  return Math.hypot(a.x-b.x,a.z-b.z)<=150&&Math.abs(a.y-b.y)<=25;
 }

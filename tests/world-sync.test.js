@@ -177,3 +177,39 @@ test('only the host can relay an existing witness report to its suspect, with a 
  const crime=wait(suspect.ws,m=>m.type==='police-crime');send(host.ws,msg);assert.deepEqual(await crime,{type:'police-crime',level:2,source:{x:5,y:0,z:0}});send(host.ws,msg);await new Promise(r=>setTimeout(r,200));assert.equal(count,1);suspect.ws.off('message',listen);
  }finally{all.forEach(ws=>ws.terminate());await shutdown();}
 });
+
+test('asking an NPC to vacate a bus seat is atomic and scoped to the correct bus',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Rider',code});return {ws,info:await joined};}
+ try{const host=await connect(),a=await connect(host.info.code),b=await connect(host.info.code);for(const c of [a,b])send(c.ws,{type:'world-position',x:1,y:0,z:0,yaw:0});const scene=wait(a.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:12,kind:'bus',x:0,y:0,z:0,rotation:0,doorProgress:1},{id:21,kind:'person',x:1197,y:0,z:0,rotation:0,busId:12,seat:4,sitting:true},{id:22,kind:'person',x:1197,y:0,z:0,rotation:0,busId:13,seat:4,sitting:true},{id:23,kind:'person',x:1197,y:0,z:0,rotation:0,busId:12,seat:4,sitting:true,conductor:true}]});await scene;
+ for(const c of [a,b]){const joined=wait(c.ws,m=>m.type==='bus-joined');send(c.ws,{type:'bus-join',target:12});assert.equal((await joined).ok,true);send(c.ws,{type:'world-position',x:0,y:0,z:0,yaw:0,vehicle:'bus',vehicleId:12,busX:1197,busZ:0});}
+ for(const target of [22,23]){const result=wait(a.ws,m=>m.type==='bus-seat-result');send(a.ws,{type:'bus-ask-seat',target});assert.equal((await result).ok,false);}
+ const vacate=wait(host.ws,m=>m.type==='bus-vacate'),first=wait(a.ws,m=>m.type==='bus-seat-result'),second=wait(b.ws,m=>m.type==='bus-seat-result');send(a.ws,{type:'bus-ask-seat',target:21});send(b.ws,{type:'bus-ask-seat',target:21});assert.deepEqual(await vacate,{type:'bus-vacate',target:21,bus:12,seat:4});assert.equal((await first).ok,true);assert.equal((await second).ok,false);
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
+
+test('LAN city actions reject instant rewards and cancel progress when the player leaves',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const ws=new WebSocket(`ws://127.0.0.1:${server.address().port}/coop-ws`);
+ try{await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Robber'});await joined;send(ws,{type:'world-position',x:807,y:0,z:10,yaw:0,vehicle:'foot',hp:100});
+ let reply=wait(ws,m=>m.type==='city-reward');send(ws,{type:'city-action',action:'gallery-take',index:0});assert.equal((await reply).ok,false);
+ send(ws,{type:'city-action',action:'gallery-start',index:0});reply=wait(ws,m=>m.type==='city-reward');send(ws,{type:'city-action',action:'gallery-take',index:0});assert.equal((await reply).early,true);
+ send(ws,{type:'world-position',x:780,y:0,z:10,yaw:0,vehicle:'foot',hp:100});send(ws,{type:'world-position',x:807,y:0,z:10,yaw:0,vehicle:'foot',hp:100});reply=wait(ws,m=>m.type==='city-reward');send(ws,{type:'city-action',action:'gallery-take',index:0});assert.equal((await reply).ok,false);
+ }finally{ws.terminate();await shutdown();}
+});
+
+test('bus riders cannot damage another bus or the exterior via room coordinates',()=>{
+ const a={id:'a',gang:'',world:{x:0,y:0,z:0,busX:1198,busZ:0}},b={id:'b',gang:'',world:{x:0,y:0,z:0,busX:1202,busZ:0}},riders=new Map([['a',12],['b',12]]);
+ assert.equal(canHit(a,b,20,riders),true);riders.set('b',13);assert.equal(canHit(a,b,20,riders),false);riders.delete('b');assert.equal(canHit(a,b,20,riders),false);riders.delete('a');assert.equal(canHit(a,b,20,riders),true);
+});
+
+test('LAN damage checks bus identity for players and replicated passengers',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Rider',code});return {ws,info:await joined};}
+ try{const host=await connect(),a=await connect(host.info.code),b=await connect(host.info.code);for(const c of [a,b])send(c.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot'});
+ const scene=wait(a.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:12,kind:'bus',x:0,y:0,z:0,rotation:0,doorProgress:1},{id:13,kind:'bus',x:2,y:0,z:0,rotation:0,doorProgress:1},{id:21,kind:'person',x:1198,y:0,z:0,rotation:0,busId:12},{id:22,kind:'person',x:1198,y:0,z:0,rotation:0,busId:13}]});await scene;
+ for(const [c,bus] of [[a,12],[b,13]]){const joined=wait(c.ws,m=>m.type==='bus-joined');send(c.ws,{type:'bus-join',target:bus});assert.equal((await joined).ok,true);send(c.ws,{type:'world-position',x:0,y:0,z:0,yaw:0,vehicle:'bus',vehicleId:bus,busX:1198,busZ:0});}
+ let cross=0;const watch=raw=>{const m=JSON.parse(raw);if(m.type==='scene-hit'||m.type==='player-hit')cross++;};host.ws.on('message',watch);b.ws.on('message',watch);send(a.ws,{type:'scene-hit',target:22,damage:20});send(a.ws,{type:'player-hit',target:b.info.id,damage:20});send(a.ws,{type:'player-hit',target:host.info.id,damage:20});await new Promise(r=>setTimeout(r,160));assert.equal(cross,0);
+ const hit=wait(host.ws,m=>m.type==='scene-hit');send(a.ws,{type:'scene-hit',target:21,damage:20});assert.deepEqual((await hit).source,{x:1198,y:0,z:0});
+ let left=wait(b.ws,m=>m.type==='bus-left');send(b.ws,{type:'bus-leave'});assert.equal((await left).ok,true);send(b.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot'});const joined=wait(b.ws,m=>m.type==='bus-joined');send(b.ws,{type:'bus-join',target:12});assert.equal((await joined).ok,true);send(b.ws,{type:'world-position',x:0,y:0,z:0,yaw:0,vehicle:'bus',vehicleId:12,busX:1202,busZ:0});const pvp=wait(b.ws,m=>m.type==='player-hit');send(a.ws,{type:'player-hit',target:b.info.id,damage:20});assert.deepEqual((await pvp).source,{x:1198,y:0,z:0});host.ws.off('message',watch);b.ws.off('message',watch);
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
