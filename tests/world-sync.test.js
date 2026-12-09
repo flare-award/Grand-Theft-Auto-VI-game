@@ -9,13 +9,14 @@ test('scene input is bounded and gang friendly fire requires matching non-empty 
  const a={gang:'',world:{x:0,y:0,z:0}},b={gang:'',world:{x:2,y:0,z:0}};
  assert.equal(canHit(a,b,28),true);a.gang=b.gang='TEAM';assert.equal(canHit(a,b,28),false);b.gang='';assert.equal(canHit(a,b,101),false);b.world.dead=true;assert.equal(canHit(a,b,28),false);
  assert.equal(normalizeGang(' ab3 '),'AB3');assert.equal(normalizeGang('bad!'),null);assert.equal(normalizeGang(''),'');
+ const bus=sanitizeScene([{id:2,kind:'bus',x:0,y:0,z:0,rotation:0,doorProgress:.7}]);assert.equal(bus[0].doorProgress,.7);assert.equal(sanitizeScene([{id:2,kind:'bus',x:0,y:0,z:0,rotation:0,doorProgress:Infinity}])[0].doorProgress,0);
  const good={id:1,kind:'person',x:0,y:0,z:0,rotation:0};assert.equal(sanitizeScene([good]).length,1);assert.equal(sanitizeScene([{...good,x:Infinity}]),null);assert.equal(sanitizeScene(Array(201).fill(good)),null);
 });
 test('two LAN clients receive host scene and combat with gang protection',async()=>{
  const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,clients=[];
  async function connect(code=''){const ws=new WebSocket(url);clients.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Player',code});return {ws,info:await joined};}
  try{const host=await connect(),guest=await connect(host.info.code);for(const [i,c] of [host,guest].entries())send(c.ws,{type:'world-position',x:i*2,y:0,z:0,yaw:0,vehicle:'foot',wanted:3,money:1200,hp:80,skin:'754838',top:'303c4d',ping:25});
- const state=await wait(guest.ws,m=>m.type==='state'&&m.players.some(p=>p.id===host.info.id&&p.wanted===3));assert.equal(state.players.find(p=>p.id===host.info.id).money,1200);
+ const state=await wait(guest.ws,m=>m.type==='state'&&m.players.some(p=>p.id===host.info.id&&p.wanted===3));assert.equal(state.players.find(p=>p.id===host.info.id).money,1200);send(guest.ws,{type:'world-position',x:2,y:0,z:0,yaw:0,trafficTime:999});send(host.ws,{type:'world-position',x:0,y:0,z:0,yaw:0,trafficTime:42});assert.equal((await wait(guest.ws,m=>m.type==='state'&&m.trafficTime===42)).trafficTime,42);
  let scene=wait(guest.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:5,kind:'car',x:10,y:0,z:0,rotation:0,color:42}]});assert.equal((await scene).entities[0].id,5);
  let sceneHit=wait(host.ws,m=>m.type==='scene-hit');send(guest.ws,{type:'scene-hit',target:5,damage:20});assert.equal((await sceneHit).target,5);
  let hit=wait(guest.ws,m=>m.type==='player-hit');send(host.ws,{type:'player-hit',target:guest.info.id,damage:28});assert.equal((await hit).damage,28);
@@ -62,4 +63,17 @@ test('host personal car from a saved game is recovered on first world snapshot',
  const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const ws=new WebSocket(`ws://127.0.0.1:${server.address().port}/coop-ws`);
  try{await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Host'});const host=await joined;const restored=wait(ws,m=>m.type==='vehicle-property');send(ws,{type:'world-scene',entities:[{id:12,kind:'car',x:67.5,y:0,z:-22.5,rotation:0,personal:true}]});assert.deepEqual(await restored,{type:'vehicle-property',target:12,owner:host.id});}
  finally{ws.terminate();await shutdown();}
+});
+
+test('guest personal vehicle is restored only by host and survives competing host snapshots',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Friend',code});return {ws,info:await joined};}
+ try{const host=await connect(),guest=await connect(host.info.code);const v={x:67,z:-23,kind:'sedan',angle:0,color:0x123456,health:190,punctures:['front-left']};
+  const request=wait(host.ws,m=>m.type==='personal-restore');send(guest.ws,{type:'personal-restore',vehicle:v});assert.equal((await request).owner,guest.info.id);
+  const scene=wait(guest.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:99,kind:'car',x:67,z:-23,y:0,rotation:0}]});await scene;
+  const property=wait(guest.ws,m=>m.type==='vehicle-property'&&m.target===99);send(host.ws,{type:'personal-created',owner:guest.info.id,target:99});assert.equal((await property).owner,guest.info.id);
+  send(guest.ws,{type:'world-position',x:67,y:0,z:-23,yaw:0,vehicle:'foot'});const claim=wait(guest.ws,m=>m.type==='vehicle-claim');send(guest.ws,{type:'vehicle-claim',target:99});assert.equal((await claim).ok,true);
+  send(guest.ws,{type:'world-position',x:75,y:0,z:-23,yaw:1,vehicle:'car',vehicleId:99});await wait(host.ws,m=>m.type==='vehicle-move'&&m.x===75);
+  const relayed=wait(guest.ws,m=>m.type==='world-scene'&&m.entities.some(e=>e.id===99&&e.x===75));send(host.ws,{type:'world-scene',entities:[{id:99,kind:'car',x:67,z:-23,y:0,rotation:0}]});assert.equal((await relayed).entities[0].x,75);
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
 });
