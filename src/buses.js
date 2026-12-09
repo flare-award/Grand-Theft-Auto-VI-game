@@ -10,7 +10,7 @@ function loop(left,right,top,bottom) {
 }
 export const BUS_ROUTES=[loop(-90,90,-90,90),loop(-135,45,-45,135),loop(-45,135,-135,45)];
 export const BUS_DWELL=20, DOOR_TIME=1.5;
-export const BUS_SEATS=[[1197,-5],[1203,0],[1197,5],[1203,-5],[1197,0],[1203,5]];
+export { BUS_SEATS } from '../server/bus-seats.js';
 export const STOP_NAMES=[
   ['Северный бульвар','Восточная площадь','Южный парк','Западный квартал'],
   ['Старый город','Центральная площадь','Южный бульвар','Западный парк'],
