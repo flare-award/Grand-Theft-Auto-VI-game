@@ -1,0 +1,96 @@
+name: Windows installer
+on:
+  push:
+    branches: ['main', 'arena/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish the checked version in package.json to GitHub Releases'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Verify packaged renderer in Electron
+        shell: pwsh
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & node_modules/.bin/electron.cmd tests/electron-check.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          cmd /c "npm run dist:win > build-log.txt 2>&1"
+          if ($LASTEXITCODE -ne 0) {
+            $message = (Get-Content build-log.txt -Tail 30) -join '%0A'
+            Write-Output "::error::$message"
+            exit 1
+          }
+      - name: Smoke-test silent installation and startup
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $installer = Get-ChildItem release/*.exe | Select-Object -First 1
+          if (!$installer) { throw 'Installer not found' }
+          $installDir = Join-Path $env:RUNNER_TEMP 'NeonCoastSmoke'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList @('/S', "/D=$installDir") -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw "Installer exited $($install.ExitCode)" }
+          $exe = Join-Path $installDir 'Neon Coast.exe'
+          if (!(Test-Path $exe)) { throw "Installed application missing: $exe" }
+          $env:NEON_PACKAGED_ASAR = Join-Path $installDir 'resources/app.asar'
+          & node_modules/.bin/electron.cmd tests/electron-check.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Installed LAN host check failed' }
+          Remove-Item Env:NEON_PACKAGED_ASAR
+          $game = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 10
+          $game.Refresh()
+          if ($game.HasExited) { throw "Installed application exited early: $($game.ExitCode)" }
+          Stop-Process -Id $game.Id -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Neon-Coast-Windows-Installer
+          path: release/*.exe
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Validate release version
+        id: version
+        shell: bash
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo 'Expected a stable version' >&2; exit 1; fi
+          tag="v$version"
+          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$tag" ]]; then echo 'Tag and package version differ' >&2; exit 1; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Neon-Coast-Windows-Installer
+          path: installer
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installer/*.exe
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Neon Coast ${{ steps.version.outputs.tag }}
+          body_path: RELEASE_NOTES.md
