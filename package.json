@@ -1,6 +1,6 @@
 {
   "name": "neon-coast",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "description": "An original open-world action sandbox inspired by the neon coast.",
   "author": "Neon Coast Studio",
   "private": true,
@@ -34,7 +34,9 @@
     "test:shared-bus-hijack": "node tests/shared-bus-hijack.browser.mjs",
     "test:shared-witness": "node tests/shared-witness.browser.mjs",
     "test:shared-bus-npc": "node tests/shared-bus-npc.browser.mjs",
-    "test:shared-city-panel": "node tests/shared-city-panel.browser.mjs"
+    "test:shared-city-panel": "node tests/shared-city-panel.browser.mjs",
+    "test:shared-rental": "node tests/shared-rental.browser.mjs",
+    "test:shared-carjacking": "node tests/shared-carjacking.browser.mjs"
   },
   "dependencies": {
     "@fontsource/manrope": "^5.3.0",

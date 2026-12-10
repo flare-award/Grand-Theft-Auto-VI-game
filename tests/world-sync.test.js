@@ -213,3 +213,29 @@ test('LAN damage checks bus identity for players and replicated passengers',asyn
  let left=wait(b.ws,m=>m.type==='bus-left');send(b.ws,{type:'bus-leave'});assert.equal((await left).ok,true);send(b.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot'});const joined=wait(b.ws,m=>m.type==='bus-joined');send(b.ws,{type:'bus-join',target:12});assert.equal((await joined).ok,true);send(b.ws,{type:'world-position',x:0,y:0,z:0,yaw:0,vehicle:'bus',vehicleId:12,busX:1202,busZ:0});const pvp=wait(b.ws,m=>m.type==='player-hit');send(a.ws,{type:'player-hit',target:b.info.id,damage:20});assert.deepEqual((await pvp).source,{x:1198,y:0,z:0});host.ws.off('message',watch);b.ws.off('message',watch);
  }finally{all.forEach(ws=>ws.terminate());await shutdown();}
 });
+
+test('shared scooter rental checks funds, rolls back abandoned claims and charges only once',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Rider',code});return {ws,info:await joined};}
+ try{const host=await connect(),a=await connect(host.info.code),b=await connect(host.info.code);for(const [c,money] of [[a,99],[b,200]])send(c.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot',money});let scene=wait(a.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:7,kind:'scooter',x:0,y:0,z:0,rotation:0,rental:true,paid:false,health:100}]});await scene;
+ let reply=wait(a.ws,m=>m.type==='vehicle-claim');send(a.ws,{type:'vehicle-claim',target:7});assert.equal((await reply).reason,'money');
+ reply=wait(b.ws,m=>m.type==='vehicle-claim');send(b.ws,{type:'vehicle-claim',target:7});assert.equal((await reply).cost,100);reply=wait(a.ws,m=>m.type==='vehicle-claim');send(a.ws,{type:'vehicle-claim',target:7});assert.equal((await reply).ok,false);
+ const rollback=wait(host.ws,m=>m.type==='vehicle-rental'&&m.paid===false);send(b.ws,{type:'vehicle-release',target:7});await rollback;send(a.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot',money:100});reply=wait(a.ws,m=>m.type==='vehicle-claim');send(a.ws,{type:'vehicle-claim',target:7});assert.equal((await reply).cost,100);send(a.ws,{type:'vehicle-accept',target:7});send(a.ws,{type:'vehicle-release',target:7});await wait(b.ws,m=>m.type==='vehicle-owner'&&m.target===7&&!m.owner);
+ scene=wait(b.ws,m=>m.type==='world-scene'&&m.entities[0].paid);send(host.ws,{type:'world-scene',entities:[{id:7,kind:'scooter',x:0,y:0,z:0,rotation:0,rental:true,paid:false,health:100}]});assert.equal((await scene).entities[0].paid,true);send(b.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot',money:0});reply=wait(b.ws,m=>m.type==='vehicle-claim');send(b.ws,{type:'vehicle-claim',target:7});const result=await reply;assert.equal(result.ok,true);assert.equal(result.cost,undefined);
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
+
+test('shared vehicle claims reject burning, flooded, destroyed and fast vehicles',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Rider',code});return {ws,info:await joined};}
+ try{const host=await connect(),guest=await connect(host.info.code);send(guest.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot'});for(const [i,state] of [{destroyed:true},{flooded:true},{burning:true},{speed:9}].entries()){const scene=wait(guest.ws,m=>m.type==='world-scene'&&m.entities[0].id===100+i);send(host.ws,{type:'world-scene',entities:[{id:100+i,kind:'car',x:0,y:0,z:0,rotation:0,...state}]});await scene;const claim=wait(guest.ws,m=>m.type==='vehicle-claim');send(guest.ws,{type:'vehicle-claim',target:100+i});const result=await claim;assert.equal(result.ok,false);assert.equal(result.reason,'unavailable');}
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
+
+test('disconnecting before scooter rental confirmation restores availability',async()=>{
+ const {server,shutdown}=createCoopServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const url=`ws://127.0.0.1:${server.address().port}/coop-ws`,all=[];
+ async function connect(code=''){const ws=new WebSocket(url);all.push(ws);await new Promise(r=>ws.once('open',r));const joined=wait(ws,m=>m.type==='joined');send(ws,{type:'join',name:'Rider',code});return {ws,info:await joined};}
+ try{const host=await connect(),guest=await connect(host.info.code);send(guest.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot',money:100});const scene=wait(guest.ws,m=>m.type==='world-scene');send(host.ws,{type:'world-scene',entities:[{id:7,kind:'scooter',x:0,y:0,z:0,rotation:0,rental:true,paid:false}]});await scene;const claim=wait(guest.ws,m=>m.type==='vehicle-claim');send(guest.ws,{type:'vehicle-claim',target:7});assert.equal((await claim).cost,100);const rollback=wait(host.ws,m=>m.type==='vehicle-rental'&&m.paid===false);guest.ws.terminate();await rollback;
+ const next=await connect(host.info.code);send(next.ws,{type:'world-position',x:1,y:0,z:0,yaw:0,vehicle:'foot',money:100});const nextClaim=wait(next.ws,m=>m.type==='vehicle-claim');send(next.ws,{type:'vehicle-claim',target:7});assert.equal((await nextClaim).cost,100);
+ }finally{all.forEach(ws=>ws.terminate());await shutdown();}
+});
